@@ -18,7 +18,7 @@ Nothing about models or vendors is hardcoded: runtimes are discovered by port sc
 
 **Desktop download.** `bun run release` writes the artifacts to `dist/release/`:
 
-- macOS: `ah-<version>-macos-<arch>.dmg`. Drag `ah.app` to Applications. The first launch needs right-click, then Open (the app is ad-hoc signed, not notarized). Opening it asks for a project folder, then the web app opens in your browser. Closing the Terminal window stops ah. The CLI is inside the app: `ln -s /Applications/ah.app/Contents/MacOS/ah /usr/local/bin/ah`.
+- macOS: `ah-<version>-macos-<arch>.dmg`. Drag `ah.app` to Applications. The app is ad-hoc signed, not notarized, so macOS blocks the first launch: open System Settings > Privacy & Security and click Open Anyway (or run `xattr -dr com.apple.quarantine /Applications/ah.app`). Opening it asks for a project folder, then the web app opens in your browser. Closing the Terminal window stops ah. The CLI is inside the app: `ln -s /Applications/ah.app/Contents/MacOS/ah /usr/local/bin/ah`.
 - Windows: `ah-<version>-windows-x64.zip`. Unzip, run `Start ah.cmd`. Untested on a real Windows machine so far.
 - Linux: `ah-<version>-linux-<arch>` is a single binary; `ah serve --pick` uses `zenity` for the folder dialog.
 

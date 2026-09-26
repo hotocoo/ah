@@ -34,14 +34,16 @@ const plist = (arch: string) => `<?xml version="1.0" encoding="UTF-8"?>
 
 // The app opens a Terminal window running `ah serve --pick`: a folder dialog, then the browser.
 // Closing that window stops ah, so there is never a server running with no way to quit it.
+// The Terminal script is written at launch time, not shipped: a shipped .command file keeps the
+// download quarantine and Gatekeeper refuses it, and scripting Terminal with AppleScript needs an
+// automation permission prompt. `open -a Terminal <file>` goes through LaunchServices instead.
 const LAUNCHER = `#!/bin/bash
-here="$(cd "$(dirname "$0")" && pwd)"
-open -a Terminal "$here/../Resources/start.command"
-`;
-const START_COMMAND = `#!/bin/bash
-clear
-echo "ah is running. Close this window to stop it."
-exec "$(cd "$(dirname "$0")" && pwd)/../MacOS/ah" serve --pick
+ah="$(cd "$(dirname "$0")" && pwd)/ah"
+dir="$HOME/Library/Application Support/ah"
+mkdir -p "$dir"
+printf '#!/bin/bash\\nclear\\necho "ah is running. Close this window to stop it."\\nexec "%s" serve --pick\\n' "$ah" > "$dir/start.command"
+chmod +x "$dir/start.command"
+open -a Terminal "$dir/start.command"
 `;
 const START_CMD = `@echo off\r
 title ah\r
@@ -54,14 +56,12 @@ async function macApp(bin: string, arch: string) {
   const stage = join(out, `stage-${arch}`);
   const app = join(stage, "ah.app", "Contents");
   mkdirSync(join(app, "MacOS"), { recursive: true });
-  mkdirSync(join(app, "Resources"), { recursive: true });
   cpSync(bin, join(app, "MacOS", "ah"));
   writeFileSync(join(app, "Info.plist"), plist(arch));
   writeFileSync(join(app, "MacOS", "ah-launcher"), LAUNCHER);
-  writeFileSync(join(app, "Resources", "start.command"), START_COMMAND);
-  for (const f of ["MacOS/ah", "MacOS/ah-launcher", "Resources/start.command"]) chmodSync(join(app, f), 0o755);
-  // Ad-hoc signature: arm64 macOS refuses unsigned code. A download still needs right-click > Open
-  // once, because there is no Developer ID notarization.
+  for (const f of ["MacOS/ah", "MacOS/ah-launcher"]) chmodSync(join(app, f), 0o755);
+  // Ad-hoc signature: arm64 macOS refuses unsigned code. A download is still blocked once, because there is no
+  // Developer ID notarization: System Settings > Privacy & Security > Open Anyway.
   await $`codesign --force --deep -s - ${join(stage, "ah.app")}`.quiet();
   await $`ln -s /Applications ${join(stage, "Applications")}`.quiet();
   const dmg = join(out, `ah-${version}-macos-${arch}.dmg`);

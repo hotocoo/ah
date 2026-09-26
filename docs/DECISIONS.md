@@ -277,7 +277,7 @@ Two more robustness features came out of these runs: project facts in the system
 
 - **Asked for:** `.dmg` and `.exe` downloads that a user with no prior knowledge can open.
 - **Chosen:** `scripts/release.ts` cross-compiles the same `bun --compile` binary for macOS, Linux and Windows (the web UI and fonts are embedded, so the binary needs no files beside it). `ah.app` is a launcher that opens a Terminal window running `ah serve --pick`: a native folder dialog, then the browser. Closing the window stops the server, so no hidden process keeps running. Windows gets the same flow through `Start ah.cmd`. No Electron or webview shell: it would duplicate the web app and add a large runtime for no new capability.
-- **Limits:** ad-hoc signed (right-click, then Open on first launch); the Windows launcher and its folder dialog are untested on a real machine.
+- **Limits:** ad-hoc signed (first launch: System Settings > Privacy & Security > Open Anyway); the launcher writes its Terminal script at launch time and runs `open -a Terminal` on it (a shipped `.command` file is refused when quarantined, and scripting Terminal needs an automation permission prompt); the Windows launcher and its folder dialog are untested on a real machine.
 
 ## D50. Commands say when to use them
 

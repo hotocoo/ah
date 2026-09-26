@@ -737,6 +737,7 @@ export async function cmdServe(argv: string[]): Promise<number> {
     process.stdout.write("No folder chosen. Run ah serve -C <folder> to pick one yourself.\n");
     return 0;
   }
+  if (v.pick && picked === undefined) process.stdout.write("No folder dialog on this system; serving the current directory.\n");
   const root = resolve(picked ?? (v.cwd as string | undefined) ?? process.cwd());
   const wanted = v.port === undefined ? DEFAULT_PORT : Number(v.port);
   const env = await buildEnvironment({ cwd: root });
