@@ -673,7 +673,9 @@ function closeMention() {
 }
 function renderMention() {
   const ul = $("#mention-list");
-  ul.innerHTML = mention.items.map((p, i) => `<li role="option" id="mention-${i}" data-i="${i}" aria-selected="${i === mention.sel}">${esc(p)}</li>`).join("");
+  // Commands carry a "use when" line so a new user learns when to reach for each one.
+  const label = (p) => (typeof p === "string" ? esc(p) : `<b>${esc(p.usage)}</b><small>use when ${esc(p.when)}</small>`);
+  ul.innerHTML = mention.items.map((p, i) => `<li role="option" id="mention-${i}" data-i="${i}" aria-selected="${i === mention.sel}">${label(p)}</li>`).join("");
   ul.hidden = !mention.items.length;
   if (mention.items.length) $("#chat-input").setAttribute("aria-activedescendant", `mention-${mention.sel}`);
 }
@@ -686,7 +688,7 @@ async function updateMention() {
     commands ??= await api("/api/commands", undefined, true).catch(() => []);
     if (seq !== mention.seq) return;
     mention.start = 0;
-    mention.items = commands.filter((c) => c.startsWith(before));
+    mention.items = commands.filter((c) => c.name.startsWith(before));
     mention.sel = 0;
     return renderMention();
   }
@@ -704,7 +706,7 @@ function pickMention(i) {
   const ta = $("#chat-input");
   const item = mention.items[i];
   if (!item) return;
-  const path = mention.start === 0 && item.startsWith("/") ? item.split(" ")[0] : item;
+  const path = typeof item === "string" ? item : item.name;
   ta.value = `${ta.value.slice(0, mention.start)}${path} ${ta.value.slice(ta.selectionStart)}`;
   const caret = mention.start + path.length + 1;
   ta.setSelectionRange(caret, caret);

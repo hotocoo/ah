@@ -7,7 +7,7 @@ import { runtimeBinaries } from "../runtimes/discover.ts";
 import { sampleHardware } from "../runtimes/hardware.ts";
 import { bold, cyan, dim, green, red, terminalRenderer, yellow } from "./render.ts";
 import type { ApprovalFn } from "../tools/types.ts";
-import { COMMAND_HELP, runCommand } from "../agent/commands.ts";
+import { COMMAND_HELP, runCommand, suggestNext } from "../agent/commands.ts";
 
 export const VERSION = "0.1.0";
 
@@ -146,7 +146,10 @@ async function cmdRun(argv: string[], interactive: boolean): Promise<number> {
       if (!line) continue;
       if (line === "/exit" || line === "/quit") break;
       const host = { agent: s.agent, root, run: (p: string) => s.agent.run(p), print: (t: string) => process.stdout.write(`${t}\n`), signal: ac.signal };
-      if (!(await runCommand(line, host).catch((err) => (process.stderr.write(red(`  ${(err as Error).message}\n`)), true)))) await s.agent.run(line);
+      if (!(await runCommand(line, host).catch((err) => (process.stderr.write(red(`  ${(err as Error).message}\n`)), true)))) {
+        const hint = suggestNext(await s.agent.run(line), !!s.agent.goal);
+        if (hint) process.stdout.write(dim(`  ${hint}\n`));
+      }
     }
     rl.close();
   }

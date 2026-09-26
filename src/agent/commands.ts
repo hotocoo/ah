@@ -16,13 +16,63 @@ export interface CommandHost {
   signal?: AbortSignal;
 }
 
-export const COMMAND_HELP = `/goal <condition>     work until an independent check says the condition holds (/goal: show, /goal clear)
-/verify [criterion]   independent check of the workspace against the last task (or a criterion)
-/advisor [question]   second opinion on the session so far; the advice joins the next request
-/loop [every] [Nx] <task>  repeat a task: on an interval (30s, 5m, 1h) until stopped or N runs,
-                      or back to back until an independent check passes (default 3 runs)
-/graph [symbol|path]  code graph: outline, or a symbol's definitions, callers and calls
-/help                 this list`;
+export interface CommandInfo {
+  name: string;
+  usage: string;
+  what: string;
+  when: string; // shown beside the name in autocomplete and /help, so a new user knows when to reach for it
+}
+
+export const COMMANDS: CommandInfo[] = [
+  {
+    name: "/goal",
+    usage: "/goal <condition>",
+    what: "work until an independent check says the condition holds (/goal: show, /goal clear)",
+    when: "a task needs many runs and you can say what done looks like",
+  },
+  {
+    name: "/verify",
+    usage: "/verify [criterion]",
+    what: "independent check of the workspace against the last task (or a criterion)",
+    when: "the agent says it is done and you want proof",
+  },
+  {
+    name: "/advisor",
+    usage: "/advisor [question]",
+    what: "second opinion on the session so far; the advice joins the next request",
+    when: "the agent goes in circles or you doubt its approach",
+  },
+  {
+    name: "/loop",
+    usage: "/loop [every] [Nx] <task>",
+    what: "repeat a task on an interval (30s, 5m, 1h) until stopped or N runs, or back to back until an independent check passes (default 3 runs)",
+    when: "polling something, or retrying a task until it passes",
+  },
+  {
+    name: "/graph",
+    usage: "/graph [symbol|path]",
+    what: "code graph: outline, or a symbol's definitions, callers and calls (no model call)",
+    when: "you want to see how code connects before asking for a change",
+  },
+  { name: "/help", usage: "/help", what: "this list", when: "you forget a command" },
+];
+
+const USAGE_WIDTH = Math.max(...COMMANDS.map((c) => c.usage.length)) + 2;
+export const COMMAND_HELP = COMMANDS.map(
+  (c) => `${c.usage.padEnd(USAGE_WIDTH)}${c.what}${c.name === "/help" ? "" : `\n${" ".repeat(USAGE_WIDTH)}use when ${c.when}`}`,
+).join("\n");
+
+// A one-line hint after a chat run, from what the harness observed (never the model's own
+// account). Shown in `ah chat` and the web console only; `ah run` output stays unchanged.
+export function suggestNext(r: RunSummary, hasGoal = false): string | null {
+  if (r.outcome === "aborted" || r.outcome === "error") return null;
+  if (r.outcome === "max_turns" || r.outcome === "max_tokens")
+    return hasGoal ? null : "Stopped at the turn limit. /goal <what done looks like> keeps going until an independent check agrees.";
+  if (r.verdict === "failed") return "A check still fails. /advisor gets a second opinion on the approach.";
+  if (r.verdict === "unverified" && r.changedFiles.length) return "Files changed but no check ran after the last edit. /verify checks the work.";
+  if (r.toolErrors >= 3 && r.toolErrors * 2 >= r.toolCalls) return "Many tool calls failed. /advisor may spot what is going wrong.";
+  return null;
+}
 
 const INTERVAL = /^(\d+)(s|m|h)$/;
 const COUNT = /^(\d+)x$/;

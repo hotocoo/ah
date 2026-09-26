@@ -2,7 +2,8 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runCommand } from "../src/agent/commands.ts";
+import { COMMAND_HELP, COMMANDS, runCommand, suggestNext } from "../src/agent/commands.ts";
+import type { RunSummary } from "../src/agent/events.ts";
 import type { AgentEvent } from "../src/agent/events.ts";
 import { Agent } from "../src/agent/loop.ts";
 import { emptyUsage, textOf, type StreamEvent } from "../src/core/types.ts";
@@ -133,4 +134,25 @@ test("a stream cut off mid-response is a retryable error", async () => {
   })().catch((e) => e);
   expect(err).toBeInstanceOf(ProviderError);
   expect((err as ProviderError).retryable).toBe(true);
+});
+
+describe("command help and suggestions", () => {
+  const run = (over: Partial<RunSummary>): RunSummary => ({
+    runId: "r", outcome: "completed", finalText: "", turns: 3, toolCalls: 6, toolErrors: 0, usage: emptyUsage(),
+    costUsd: null, wallMs: 1, ttftMs: null, changedFiles: [], ...over,
+  });
+
+  test("every command has a when-to-use line in /help", () => {
+    for (const c of COMMANDS.filter((c) => c.name !== "/help")) expect(COMMAND_HELP).toContain(`use when ${c.when}`);
+  });
+
+  test("suggests the command that fits what the harness observed", () => {
+    expect(suggestNext(run({ outcome: "max_turns" }))).toContain("/goal");
+    expect(suggestNext(run({ outcome: "max_turns" }), true)).toBeNull();
+    expect(suggestNext(run({ verdict: "failed" }))).toContain("/advisor");
+    expect(suggestNext(run({ verdict: "unverified", changedFiles: ["a.ts"] }))).toContain("/verify");
+    expect(suggestNext(run({ toolErrors: 4, toolCalls: 6 }))).toContain("/advisor");
+    expect(suggestNext(run({ verdict: "verified", changedFiles: ["a.ts"] }))).toBeNull();
+    expect(suggestNext(run({ outcome: "aborted", verdict: "failed" }))).toBeNull();
+  });
 });

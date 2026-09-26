@@ -16,7 +16,7 @@ import { discoverBackend } from "../tools/computer.ts";
 import { checkSetting, defaultConfig, getPath, parseModelRef, SETTINGS } from "../config.ts";
 import { resolveImageBackend } from "../media/image.ts";
 import { compileScene, designScene } from "../media/model3d.ts";
-import { COMMAND_HELP, runCommand } from "../agent/commands.ts";
+import { COMMANDS, runCommand, suggestNext } from "../agent/commands.ts";
 import { sampleHardware } from "../runtimes/hardware.ts";
 import { byModel, byTool, recentRuns, runDetail, summary, timeseries } from "../telemetry/metrics.ts";
 import { dim, green } from "../cli/render.ts";
@@ -225,7 +225,7 @@ export async function startServer(opts: { port: number; root: string; env?: Envi
           case "/api/bench":
             return json(listBenchRuns(env));
           case "/api/commands":
-            return json(COMMAND_HELP.split("\n").filter((l) => l.startsWith("/")).map((l) => l.split(/\s{2,}/)[0]));
+            return json(COMMANDS);
           case "/api/chat":
             return await chat(req);
           case "/api/stop":
@@ -391,7 +391,11 @@ export async function startServer(opts: { port: number; root: string; env?: Envi
     const print = (text: string) => publish(cs, { type: "notice", runId: "", turn: 0, text, t: Date.now() });
     const run = (p: string) => agent.run(p).then((r) => ((cs.lastOutcome = r.outcome), r));
     void runCommand(prompt, { agent, root: opts.root, run, print, signal: ac.signal })
-      .then((handled) => (handled ? undefined : run(prompt)))
+      .then(async (handled) => {
+        if (handled) return;
+        const hint = suggestNext(await run(prompt), !!agent.goal);
+        if (hint) print(hint);
+      })
       .catch((err) => publish(cs, { type: "error", runId: "", turn: 0, message: (err as Error).message, t: Date.now() }))
       .finally(() => {
         cs.busy = false;

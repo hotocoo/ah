@@ -610,6 +610,8 @@ pre.notice { margin: var(--s-1) var(--s-2); font: var(--fs-12)/1.5 var(--mono); 
 .mention { position: absolute; left: var(--s-3); right: var(--s-3); bottom: calc(100% + 6px); z-index: 5; margin: 0; padding: 4px; list-style: none; max-height: 260px; overflow: auto; border: 1px solid var(--border-strong); border-radius: var(--r-3); background: var(--surface); box-shadow: var(--shadow-pop); font: 400 var(--fs-12) var(--mono); }
 .mention li { padding: 5px var(--s-2); border-radius: var(--r-2); cursor: pointer; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mention li[aria-selected="true"], .mention li:hover { background: var(--bg-subtle); color: var(--text); }
+.mention li b { font-weight: 500; color: var(--text); }
+.mention li small { display: block; font: 400 var(--fs-11) var(--sans); color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 #runs td.clip { max-width: 260px; }
 #runs td:last-child { max-width: 120px; color: var(--muted); }
 .writing { margin: var(--s-1) var(--s-2); font: 400 var(--fs-12) var(--mono); color: var(--accent); }
