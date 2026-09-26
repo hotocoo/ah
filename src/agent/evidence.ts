@@ -64,8 +64,12 @@ const firstLine = (s: string) =>
     .find((l) => l && !l.startsWith("$ ") && !/^exit code/i.test(l) && !/^\[(stdout|stderr)\]$/.test(l))
     ?.slice(0, 200) ?? "";
 
+const TEST_FILE = /(^|[\/_.-])(test|tests|spec)([\/_.-]|$)|_test\.\w+$/i;
+
 export class EvidenceLedger {
   private dirty = new Set<string>(); // files changed since the last passing check
+  private ownTests = new Set<string>(); // test files the model wrote or changed this run
+  private warnedTests = new Set<string>();
   private everChanged = false;
   private lastCheck: { passed: boolean; turn: number; summary: string; error?: string } | null = null;
   private open = new Map<string, Anomaly>();
@@ -76,6 +80,16 @@ export class EvidenceLedger {
   checksFailed = 0;
 
   constructor(private testCommand: string | null = null) {}
+
+  // A check that fails in a test the model itself just wrote: the test's expectation may be
+  // the mistake. Said once per file, as a fact the harness observed.
+  ownTestNote(o: Pick<Observation, "name" | "input" | "isError" | "content">): string {
+    if (!o.isError || !this.isCheck(o)) return "";
+    const named = [...this.ownTests].filter((f) => !this.warnedTests.has(f) && o.content.includes(f.split("/").pop()!));
+    if (!named.length) return "";
+    named.forEach((f) => this.warnedTests.add(f));
+    return `\n[ah] The failure is in ${named.join(", ")}, which you wrote or changed in this session. If a failing assertion expects behavior the task did not ask for, the test is wrong: fix the test. Change the code only where the task requires.`;
+  }
 
   isCheck(o: Pick<Observation, "name" | "input">): boolean {
     if (o.name === "run_tests") return true;
@@ -90,6 +104,7 @@ export class EvidenceLedger {
     if (o.changedFiles.length) {
       this.everChanged = true;
       o.changedFiles.forEach((f) => this.dirty.add(f));
+      o.changedFiles.filter((f) => TEST_FILE.test(f)).forEach((f) => this.ownTests.add(f));
     }
     // A syntax warning after a write is a failed action even though the write succeeded.
     const failed = o.isError || /WARNING: the file now has a syntax error/.test(o.content);

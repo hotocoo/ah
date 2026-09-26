@@ -570,7 +570,8 @@ export class Agent {
     });
     const shot = out.images?.at(-1);
     if (shot) this.emit({ type: "tool_image", runId: this.runId, turn: this.turn, id: c.id, name: c.name, mediaType: shot.mediaType, data: shot.data });
-    const blocks: ContentBlock[] = [{ type: "tool_result", toolCallId: c.id, content: out.content, isError: out.isError }];
+    const note = this.ledger.ownTestNote({ name: c.name, input: c.input, isError: Boolean(out.isError), content: out.content });
+    const blocks: ContentBlock[] = [{ type: "tool_result", toolCallId: c.id, content: out.content + note, isError: out.isError }];
     // Images (read_file on a png, generate_image) go back to the model as content.
     for (const img of out.images ?? []) blocks.push(img);
     return blocks;

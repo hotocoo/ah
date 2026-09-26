@@ -36,6 +36,16 @@ describe("evidence ledger", () => {
     expect(l.lessons("unverified")).toEqual([]);
   });
 
+  test("a failing check in a test the model wrote says the test may be wrong, once per file", () => {
+    const l = new EvidenceLedger();
+    const fail = { name: "run_tests", input: {}, isError: true, content: "src/paginate.test.ts:\n(fail) handles empty array" };
+    expect(l.ownTestNote(fail)).toBe(""); // not written in this run
+    l.observe(obs({ name: "write_file", changedFiles: ["src/paginate.test.ts"] }));
+    expect(l.ownTestNote(fail)).toContain("src/paginate.test.ts, which you wrote or changed in this session");
+    expect(l.ownTestNote(fail)).toBe("");
+    expect(l.ownTestNote({ ...fail, isError: false })).toBe("");
+  });
+
   test("immediate retries teach nothing; non-check shell commands are not evidence", () => {
     const l = new EvidenceLedger();
     l.observe(obs({ name: "edit_file", isError: true, content: "old_string not found" }));
