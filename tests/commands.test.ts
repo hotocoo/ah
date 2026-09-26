@@ -92,14 +92,22 @@ describe("session commands", () => {
     expect(s.printed.at(-1)).toStartWith("NOT MET (`exit 3` fails)");
   });
 
-  test("/advisor prints advice and feeds it into the next request", async () => {
-    const s = setup([{ text: "first" }, { text: "second" }], ["Check the sign in add before anything else."]);
+  test("/advisor sets a model the agent then consults through the advisor tool", async () => {
+    const s = setup(
+      [{ toolCalls: [{ name: "advisor", input: { question: "is the sign wrong?" } }] }, { text: "Fixed the sign." }],
+      ["Check the sign in add before anything else."],
+    );
+    const r = (s.agent as unknown as { o: { reviewer: unknown } }).o.reviewer; // the queue-backed judge
+    s.agent.setReviewer(undefined);
+    await runCommand("/advisor", s.host);
+    expect(s.printed.at(-1)).toContain("no advisor");
+    await runCommand("/advisor big/model", { ...s.host, resolveModel: async () => r as never });
+    expect(s.agent.advisorRef).toBe("big/model");
     await s.agent.run("look at math.ts");
-    await runCommand("/advisor what next?", s.host);
-    expect(s.printed.at(-1)).toContain("Check the sign");
-    expect(s.prompts[0]).toContain("The agent asks: what next?");
-    await s.agent.run("continue");
-    expect(JSON.stringify(s.agent.messages)).toContain("[advisor] Check the sign");
+    expect(s.prompts[0]).toContain("The agent asks: is the sign wrong?");
+    expect(JSON.stringify(s.agent.messages)).toContain("Check the sign in add");
+    await runCommand("/advisor off", s.host);
+    expect(s.agent.advisorRef).toBeNull();
   });
 
   test("/loop runs back to back until the check passes", async () => {

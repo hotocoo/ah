@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import type { AgentEvent } from "../agent/events.ts";
-import { autoSelectModel, buildEnvironment, createSession, loadExtensions, modelControls, refreshProviders, resolveModelContext, type Environment, type GenerationOverrides, type Session } from "../app/session.ts";
+import { autoSelectModel, buildEnvironment, createSession, loadExtensions, modelControls, refreshProviders, resolveModelContext, resolveReviewer, type Environment, type GenerationOverrides, type Session } from "../app/session.ts";
 import { isTrusted, setTrusted } from "../plugins/index.ts";
 import type { PermissionMode } from "../tools/index.ts";
 import { confine } from "../tools/types.ts";
@@ -390,7 +390,7 @@ export async function startServer(opts: { port: number; root: string; env?: Envi
     // window, so stop and steer work on them too.
     const print = (text: string) => publish(cs, { type: "notice", runId: "", turn: 0, text, t: Date.now() });
     const run = (p: string) => agent.run(p).then((r) => ((cs.lastOutcome = r.outcome), r));
-    void runCommand(prompt, { agent, root: opts.root, run, print, signal: ac.signal })
+    void runCommand(prompt, { agent, root: opts.root, run, print, signal: ac.signal, resolveModel: (ref) => resolveReviewer(env, cs.session.modelRef, ref) })
       .then(async (handled) => {
         if (handled) return;
         const hint = suggestNext(await run(prompt), !!agent.goal);

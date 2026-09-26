@@ -2,7 +2,7 @@
 import { sandboxKind } from "../tools/sandbox.ts";
 import { parseArgs } from "node:util";
 import { createInterface } from "node:readline/promises";
-import { buildEnvironment, createSession, autoSelectModel, type Environment } from "../app/session.ts";
+import { buildEnvironment, createSession, autoSelectModel, resolveReviewer, type Environment } from "../app/session.ts";
 import { runtimeBinaries } from "../runtimes/discover.ts";
 import { sampleHardware } from "../runtimes/hardware.ts";
 import { bold, cyan, dim, green, red, terminalRenderer, yellow } from "./render.ts";
@@ -146,7 +146,7 @@ async function cmdRun(argv: string[], interactive: boolean): Promise<number> {
       const line = (await rl.question(bold("\n› "))).trim();
       if (!line) continue;
       if (line === "/exit" || line === "/quit") break;
-      const host = { agent: s.agent, root, run: (p: string) => s.agent.run(p), print: (t: string) => process.stdout.write(`${t}\n`), signal: ac.signal };
+      const host = { agent: s.agent, root, run: (p: string) => s.agent.run(p), print: (t: string) => process.stdout.write(`${t}\n`), signal: ac.signal, resolveModel: (ref: string) => resolveReviewer(env, s.modelRef, ref) };
       if (!(await runCommand(line, host).catch((err) => (process.stderr.write(red(`  ${(err as Error).message}\n`)), true)))) {
         const hint = suggestNext(await s.agent.run(line), !!s.agent.goal);
         if (hint) process.stdout.write(dim(`  ${hint}\n`));

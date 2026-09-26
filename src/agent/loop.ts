@@ -149,6 +149,15 @@ export class Agent {
     this.emit({ type: "goal", runId: this.runId, turn: this.turn, goal: this.goal, status: this.goal ? "set" : "cleared", t: Date.now() });
   }
 
+  // The advisor model (Claude Code's /advisor): when set, the agent may call the advisor tool
+  // itself. /verify and /goal use it as the judge; without one they use the session's model.
+  advisorRef: string | null = null;
+  setReviewer(r: Reviewer | undefined, ref: string | null = r ? r.model : null) {
+    this.o.reviewer = r;
+    this.advisorRef = r ? ref : null;
+    this.o.toolContext.advise = r ? (q) => this.advise(q) : undefined;
+  }
+
   private reviewer(): Reviewer {
     return this.o.reviewer ?? { provider: this.o.provider, model: this.o.model, contextWindow: this.o.contextWindow };
   }

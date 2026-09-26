@@ -4,16 +4,18 @@ import { buildGraph, outline, symbolReport } from "../tools/graph.ts";
 import { confine } from "../tools/types.ts";
 import type { RunSummary } from "./events.ts";
 import type { Agent } from "./loop.ts";
+import type { Reviewer } from "./review.ts";
 
 // Built-in session commands, shared by the CLI chat and the web console. Each one is a thin
-// layer over the agent: /goal and /verify use the independent judge, /advisor the reviewer
-// model, /loop repeats runs, /graph queries the code graph without a model call.
+// layer over the agent: /goal and /verify use the independent judge, /advisor sets the
+// advisor model the agent consults, /loop repeats runs, /graph queries the code graph without a model call.
 export interface CommandHost {
   agent: Agent;
   root: string;
   run(prompt: string): Promise<RunSummary>;
   print(text: string): void;
   signal?: AbortSignal;
+  resolveModel?(ref: string): Promise<Reviewer | undefined>; // model ref to a callable reviewer, for /advisor
 }
 
 export interface CommandInfo {
@@ -38,9 +40,9 @@ export const COMMANDS: CommandInfo[] = [
   },
   {
     name: "/advisor",
-    usage: "/advisor [question]",
-    what: "second opinion on the session so far; the advice joins the next request",
-    when: "the agent goes in circles or you doubt its approach",
+    usage: "/advisor [model|off]",
+    what: "give the agent a stronger advisor model it consults on its own (advisor tool); no argument shows the current one",
+    when: "a small or fast model does the work and a stronger one should review its approach",
   },
   {
     name: "/loop",
@@ -68,9 +70,9 @@ export function suggestNext(r: RunSummary, hasGoal = false): string | null {
   if (r.outcome === "aborted" || r.outcome === "error") return null;
   if (r.outcome === "max_turns" || r.outcome === "max_tokens")
     return hasGoal ? null : "Stopped at the turn limit. /goal <what done looks like> keeps going until an independent check agrees.";
-  if (r.verdict === "failed") return "A check still fails. /advisor gets a second opinion on the approach.";
+  if (r.verdict === "failed") return "A check still fails. /advisor <stronger model> lets the agent ask it for help.";
   if (r.verdict === "unverified" && r.changedFiles.length) return "Files changed but no check ran after the last edit. /verify checks the work.";
-  if (r.toolErrors >= 3 && r.toolErrors * 2 >= r.toolCalls) return "Many tool calls failed. /advisor may spot what is going wrong.";
+  if (r.toolErrors >= 3 && r.toolErrors * 2 >= r.toolCalls) return "Many tool calls failed. /advisor <stronger model> lets the agent ask it for help.";
   return null;
 }
 
@@ -108,9 +110,13 @@ export async function runCommand(line: string, h: CommandHost): Promise<boolean>
       break;
     }
     case "advisor": {
-      const advice = await h.agent.advise(arg || undefined);
-      h.print(advice);
-      h.agent.steer(`[advisor] ${advice}`);
+      if (!arg) h.print(h.agent.advisorRef ? `advisor: ${h.agent.advisorRef}` : "no advisor. /advisor <model> sets one");
+      else if (arg === "off") (h.agent.setReviewer(undefined), h.print("advisor off"));
+      else {
+        const r = await h.resolveModel?.(arg);
+        if (!r) h.print(h.resolveModel ? "the advisor must be a different model from the session's" : "/advisor is not available here");
+        else (h.agent.setReviewer(r, arg), h.print(`advisor: ${arg}. The agent calls it when stuck or before finishing.`));
+      }
       break;
     }
     case "loop":

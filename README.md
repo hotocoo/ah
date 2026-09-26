@@ -59,7 +59,7 @@ Chat commands (`ah chat` and the web console):
 |---|---|
 | `/goal <condition>` | keep working until an independent judge (fresh context, the check re-run, the diff) says the condition holds; its reasons go back to the model; `/goal clear` |
 | `/verify [criterion]` | the same judge on demand, against the last task or a criterion; a failing check is never overruled |
-| `/advisor [question]` | second opinion from `advisorModel` (or the session model with a fresh context); the advice joins the next request. With `advisorModel` set, the agent also gets an `advisor` tool |
+| `/advisor [model\|off]` | like Claude Code: sets a stronger advisor model, and the agent calls the `advisor` tool on its own when stuck or before finishing. `advisorModel` in config sets one for every session; no argument shows the current one |
 | `/loop [30s\|5m\|1h] [Nx] <task>` | repeat a task on an interval, or back to back until the judge says done |
 | `/graph [symbol\|path]` | code graph without a model call: outline, or a symbol's definitions, callers and calls (also the agent's `graph` tool) |
 
