@@ -328,3 +328,9 @@ Two more robustness features came out of these runs: project facts in the system
 - **Found by:** the core run at `246e7e9` on LFM2.5-2.6B. `ts-bugfix-pagination` passed 1 of 5 (4 of 5 at `9700548`). In all four failures the model fixed the off-by-one, then wrote a regression test that also asserted `totalPages` 0 for an empty list (the code returns 1), saw that test fail, and changed the code to match its own test. The hidden grader keeps the original empty-list behavior. The one passing trial had fixed its test instead.
 - **Chosen:** the evidence ledger remembers test files the model wrote or changed in the run. When a check fails and its output names one of them, the tool result gets one line: the failure is in a test written in this session; if an assertion expects behavior the task did not ask for, fix the test, and change code only where the task requires. Said once per file per run.
 - **Not yet checked on a real model:** rerun `ts-bugfix-pagination` 5 times after the current core run.
+
+## D58. Compute, don't estimate
+
+- **Asked for:** exact answers to calculations; no invented APIs.
+- **Chosen:** one prompt line: arithmetic, dates, sizes and data questions go through `bash` (`python3 -c`, `bun -e`) or a test, and an unfamiliar API is checked in its source or docs before use. No calculator tool: `bash` already runs an exact interpreter, and every added tool schema costs every request (the tools are about 2.1k tokens, the prompt about 0.6k, measured this session).
+- **Not yet measured** on the bench; prompt changes are judged there.
