@@ -409,7 +409,7 @@ test("read_file answers a repeat read of unchanged lines with a pointer, not the
   const first = await run("read_file", { path: "src/a.ts" });
   expect(first.content).toContain("return a - b");
   const again = await run("read_file", { path: "src/a.ts" });
-  expect(again.content).toContain("unchanged since your last read_file");
+  expect(again.content).toContain("unchanged since your read_file");
   expect((await run("read_file", { path: "src/a.ts", offset: 2 })).content).toContain("return a - b"); // other range
   writeFileSync(join(root, "src", "a.ts"), "export const x = 1;\n");
   expect((await run("read_file", { path: "src/a.ts" })).content).toContain("export const x");
@@ -435,4 +435,11 @@ test("a multi-line edit miss names the first differing line and shows the real b
   expect(r.content).toContain("Its first line matches file line 1, then line 2 differs");
   expect(r.content).toMatch(/file line 2 is " +return a - b;"/);
   expect(r.content).toMatch(/1\texport function add\(a: number, b: number\) \{\n2\t +return a - b;\n3\t\}/);
+});
+
+test("a repeat read long after the first returns the content again", async () => {
+  writeFileSync(join(root, "b.ts"), "export const b = 2;\n");
+  await run("read_file", { path: "src/a.ts" });
+  for (let i = 0; i < 3; i++) await run("read_file", { path: "b.ts", offset: i + 1 }); // other reads in between
+  expect((await run("read_file", { path: "src/a.ts" })).content).toContain("return a - b");
 });

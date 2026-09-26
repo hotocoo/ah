@@ -11,6 +11,7 @@ const IMAGE_TYPES: Record<string, string> = {
   ".webp": "image/webp",
 };
 const MAX_READ_LINES = 2000;
+const RECENT_READS = 3; // a repeat within this many reads gets a pointer instead of the content
 const MAX_LINE_CHARS = 2000;
 const MAX_READ_CHARS = 100_000;
 export const IGNORED_DIRS = new Set([".git", "node_modules", "dist", "build", ".next", "target", "__pycache__", ".venv", "venv", ".ah", "coverage"]);
@@ -139,9 +140,13 @@ export const readFileTool: Tool = {
     // A repeat read of unchanged content costs context and teaches nothing new.
     const key = `${abs}:${offset}:${limit}`;
     const hash = Bun.hash(content).toString(36);
+    // Only a recent copy counts: a small model re-reads because an old one has faded.
     ctx.readCache ??= new Map();
-    if (ctx.readCache.get(key) === hash) return { content: `${input.path} is unchanged since your last read_file of these lines; that result above is current. Do not read it again: act on it.` };
-    ctx.readCache.set(key, hash);
+    const seq = ctx.readCache.size ? Math.max(...[...ctx.readCache.values()].map((v) => Number(v.split("@")[1]))) + 1 : 0;
+    const prev = ctx.readCache.get(key)?.split("@");
+    ctx.readCache.set(key, `${hash}@${seq}`);
+    if (prev?.[0] === hash && seq - Number(prev[1]) <= RECENT_READS)
+      return { content: `${input.path} is unchanged since your read_file of these lines just above; that result is current. Act on it instead of reading again.` };
     return { content };
   },
 };

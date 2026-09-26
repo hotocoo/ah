@@ -31,7 +31,7 @@ export interface ToolContext {
   readFiles: Set<string>; // absolute paths read this session (edit-before-read guard)
   // read_file results still in the model's context, by path and range: content hash.
   // Cleared whenever history is rewritten (compaction, new agent).
-  readCache?: Map<string, string>;
+  readCache?: Map<string, string>; // "<hash>@<read sequence number>"
   media: MediaServices;
   exactEdits?: boolean; // disable indentation-tolerant matching (ablation)
   syntaxCheck?: boolean; // in-process syntax check after writes (default on)

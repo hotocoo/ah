@@ -284,6 +284,6 @@ test("compaction forgets read_file results, so a read after it returns content a
   await agent.run("look at a");
   const previews = events.flatMap((e) => (e.type === "tool_end" ? [(e as { preview?: string }).preview ?? ""] : []));
   expect(previews).toHaveLength(3);
-  expect(previews[1]).toContain("unchanged since your last read_file");
+  expect(previews[1]).toContain("unchanged since your read_file");
   expect(previews[2]).toContain("export const a = 1");
 });

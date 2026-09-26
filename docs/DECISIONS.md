@@ -334,3 +334,9 @@ Two more robustness features came out of these runs: project facts in the system
 - **Asked for:** exact answers to calculations; no invented APIs.
 - **Chosen:** one prompt line: arithmetic, dates, sizes and data questions go through `bash` (an installed interpreter) or a test, and an unfamiliar API is checked in its source or docs before use. No calculator tool: `bash` already runs an exact interpreter, and every added tool schema costs every request (the tools are about 2.1k tokens, the prompt about 0.6k, measured this session).
 - **Not yet measured** on the bench; prompt changes are judged there.
+
+## D59. The unchanged-read pointer is for recent repeats only
+
+- **Found by:** the two `ts-write-tests` timeouts at `246e7e9` (37 and 44 turns, 600 s each). 7 and 8 of about 40 tool calls were re-reads answered by D52's pointer; the model kept asking for a file whose earlier copy was many results back, got "it is above" each time, and moved on without the content.
+- **Chosen:** the pointer answers a repeat only when the same lines were read, unchanged, within the last 3 reads. An older repeat returns the content again: a small model re-reads because the old copy has faded, and refusing it costs a turn without saving the context that turn needed.
+- **Not yet measured:** the running core bench at `9af69d8` has D52 as it was; this change comes after it.
