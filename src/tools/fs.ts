@@ -29,21 +29,21 @@ const SYNTAX_CHECKERS: Record<string, string[]> = {
   ".sh": ["bash", "-n"],
 };
 const SYNTAX_TIMEOUT_MS = 5000;
-// JSON files that conventionally allow comments and trailing commas.
-const JSONC_FILE = /(^|[\\/])(tsconfig[^\\/]*|jsconfig[^\\/]*|\.vscode[\\/].*|\.devcontainer.*)\.json$/i;
 
 function syntaxError(abs: string, text: string): string | null {
   const ext = extname(abs).toLowerCase();
   const loader = TRANSPILE_LOADERS[ext];
   try {
     if (loader) new Bun.Transpiler({ loader }).transformSync(text);
-    else if (ext === ".json" && !JSONC_FILE.test(abs)) JSON.parse(text);
+    // Comments and trailing commas pass: many .json configs (tsconfig, eslint, deno) allow them.
+    else if (ext === ".json" || ext === ".jsonc") Bun.JSONC.parse(text);
   } catch (err) {
     return (err as Error).message ?? String(err);
   }
   const checker = SYNTAX_CHECKERS[ext];
   const bin = checker && Bun.which(checker[0]!);
   if (!checker || !bin) return null;
+  // ponytail: sync spawn blocks the event loop for the parse (ms, capped at 5 s); go async if `ah serve` runs many agents.
   const r = Bun.spawnSync([bin, ...checker.slice(1)], { stdin: Buffer.from(text), stdout: "pipe", stderr: "pipe", timeout: SYNTAX_TIMEOUT_MS });
   if (r.exitCode === 0 || r.exitCode === null) return null; // null: timed out, say nothing
   const out = r.stderr.toString().trim() || r.stdout.toString().trim(); // php -l reports on stdout

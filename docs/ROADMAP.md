@@ -22,6 +22,7 @@
 - Small-model slips found by benchmarking fixed: seconds as timeouts, misplaced absolute paths, new files beside the root, runner-specific test filters, broken tool-call JSON, server-side tool-parse failures, dropped streams (D39, D41, D42, D45, D46).
 - Bench trials run alone in private directories (D40); `--no-turn-limit` gives ah the external harnesses' time-only budget.
 - Recursive deletion of the workspace needs approval (D47); runtime refs survive another server stopping (D48).
+- Post-write syntax checks for JSON, Python, Go, Ruby, PHP, shell (D51); a repeat read of unchanged lines returns a pointer (D52); directory lookups above the root look in the root (D53).
 - Desktop release artifacts: macOS `.dmg` with a launcher app, Windows `.zip` with `ah.exe`, Linux binaries (`bun run release`, D49). Commands explain when to use them, and chat suggests the next one (D50).
 
 ## Next

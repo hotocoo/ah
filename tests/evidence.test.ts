@@ -55,8 +55,9 @@ test("syntaxNote flags broken TS and ignores other files", () => {
 });
 
 test("syntaxNote checks JSON in-process and other languages with installed parsers", () => {
-  expect(syntaxNote("/x/a.json", '{"a":1,}')).toContain("syntax error");
   expect(syntaxNote("/x/tsconfig.json", "{// comment\n}")).toBe("");
+  expect(syntaxNote("/x/.eslintrc.json", '{/* c */ "a": [1,],}')).toBe("");
+  expect(syntaxNote("/x/a.json", '{"a": }')).toContain("syntax error");
   expect(syntaxNote("/x/a.sh", "if then\n")).toContain("syntax error");
   expect(syntaxNote("/x/a.sh", "echo ok\n")).toBe("");
   if (Bun.which("python3")) {
@@ -242,4 +243,37 @@ test("a reply cut off at the output limit is continued, not accepted as the end"
   const r = await agent.run("q");
   expect(r.outcome).toBe("completed");
   expect(r.finalText).toBe("Answer: 42.");
+});
+
+test("compaction forgets read_file results, so a read after it returns content again", async () => {
+  const root = mkdtempSync(join(tmpdir(), "ah-evidence-"));
+  roots.push(root);
+  writeFileSync(join(root, "a.ts"), "export const a = 1;\n");
+  const read = { toolCalls: [{ name: "read_file", input: { path: "a.ts" } }] };
+  const mock = new MockProvider({ script: [read, read, { text: "notes: read a.ts" }, read, { text: "Done." }] });
+  let calls = 0;
+  const provider: Provider = Object.assign(Object.create(Object.getPrototypeOf(mock)), mock, {
+    stream(req: Parameters<Provider["stream"]>[0]) {
+      if (++calls === 3) throw new ProviderError("context length exceeded", "mock", 400, false, "context_overflow");
+      return mock.stream(req);
+    },
+  });
+  const events: AgentEvent[] = [];
+  const agent = new Agent({
+    provider,
+    model: "scripted",
+    system: "sys",
+    tools: new ToolRegistry(),
+    toolContext: { root, bashTimeoutMs: 10_000, todos: [], readFiles: new Set(), media: {} },
+    mode: "auto",
+    maxTurns: 10,
+    maxTokens: 1000,
+    evidenceGate: false,
+    onEvent: (e) => events.push(e),
+  });
+  await agent.run("look at a");
+  const previews = events.flatMap((e) => (e.type === "tool_end" ? [(e as { preview?: string }).preview ?? ""] : []));
+  expect(previews).toHaveLength(3);
+  expect(previews[1]).toContain("unchanged since your last read_file");
+  expect(previews[2]).toContain("export const a = 1");
 });

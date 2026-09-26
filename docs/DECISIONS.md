@@ -287,7 +287,7 @@ Two more robustness features came out of these runs: project facts in the system
 ## D51. Syntax check after writes covers more languages
 
 - **Found by:** roadmap item 7. The post-write check parsed only JS/TS in-process, so a broken Python, Go, shell or JSON edit surfaced turns later, in a test run or at grading.
-- **Chosen:** JSON is parsed in-process (tsconfig, jsconfig, `.vscode` and devcontainer files skipped: they allow comments). Python (`ast.parse`), Go (`gofmt -e`), Ruby (`ruby -c`), PHP (`php -l`) and shell (`bash -n`) get the file text on stdin from their own parser, only when the binary is installed, with a 5 s cap (a timeout reports nothing). These are parses, not builds: milliseconds, no writes (`ast.parse`, not `py_compile`, so no `__pycache__`). The warning text is unchanged, so the evidence ledger counts it as a failed action as before.
+- **Chosen:** `.json` and `.jsonc` are parsed in-process with `Bun.JSONC` (comments and trailing commas pass: tsconfig, eslint and deno configs allow them, and a false warning would count as a failed action). Python (`ast.parse`), Go (`gofmt -e`), Ruby (`ruby -c`), PHP (`php -l`) and shell (`bash -n`) get the file text on stdin from their own parser, only when the binary is installed, with a 5 s cap (a timeout reports nothing). These are parses, not builds: milliseconds, no writes (`ast.parse`, not `py_compile`, so no `__pycache__`). The warning text is unchanged, so the evidence ledger counts it as a failed action as before.
 - **Rejected:** `cargo check`, `go vet`, `tsc` after every write: seconds to minutes per edit, and type errors mid-refactor are expected. Those stay with `run_tests` and the completion gate.
 
 ## D52. A repeat read of unchanged lines returns a pointer
@@ -295,9 +295,11 @@ Two more robustness features came out of these runs: project facts in the system
 - **Found by:** event logs in `~/.ah/events` (2026-09-23 to 26, bench and chat runs): 217 of 2,330 `read_file` calls repeated an earlier call with the same arguments in the same run, with no edit, write, `bash` or compaction between them (102 of 336 runs). Each copy costs its full size in context and adds nothing.
 - **Chosen:** `read_file` keeps a hash of each result by path and range. When the same range reads back identical, the result is one line saying it is unchanged since the last read and to act on it. Any change to the file, or another range, returns content as before. The cache is cleared whenever history is rewritten (both compaction strategies) and when an agent is created, so a pointer never refers to a result the model no longer has.
 - **Rejected:** caching across a compaction (the earlier result may be elided or summarised away); per-file instead of per-range keys (a model paging through a file would get pointers for new pages).
+- **Not yet checked on a real model:** whether the pointer text stops re-reads or makes a small model loop. Check with the repeat-read count from the events script on the next core run.
 
 ## D53. Directory lookups above the root look in the root
 
 - **Found by:** `~/.ah/events` for 2026-09-25: 222 "path escapes workspace" errors, most of them `glob` and `list_dir` on the root's parent (`…/ah-trial-X` for a root `…/ah-trial-X/<task>`, the D40 layout), repeated up to 25 times in one trial although the error named the root.
 - **Chosen:** `list_dir`, `glob`, `grep` and `graph` given the root or any ancestor of it (absolute or `..`) look in the root, and the result starts with one line saying the path is above the workspace and which root was used. Result paths stay relative to the root, as before. File tools (`read_file`, edits, writes) keep the error: a file path above the root names a real file the agent must not touch.
+- **Not yet checked on a real model:** compare the "escapes workspace" count on the next core run.
 - **Also:** an `edit_file` with identical `old_string` and `new_string` (51 errors in the same logs, often retried) now says what `new_string` must be and that an already-applied change is done.
