@@ -58,8 +58,18 @@ export const PROBES: { kind: RuntimeKind; probe: Probe }[] = [
       const settings = p.default_generation_settings as Record<string, unknown>;
       // Router mode (no -m; models listed with a load status): /props describes no model,
       // so its n_ctx and template say nothing about the one a request will load.
-      if (data.some((d) => isObj((d as { status?: unknown }).status)))
-        return { kind: "llamacpp", version: typeof p.build_info === "string" ? p.build_info : undefined, models: data.map((d) => d.id), meta: { router: true } };
+      // A loaded model's own /props?model= does describe it (asked only when loaded: the
+      // request would otherwise load it).
+      if (data.some((d) => isObj((d as { status?: unknown }).status))) {
+        const loaded = data.filter((d) => (d as { status?: { value?: string } }).status?.value === "loaded").map((d) => d.id);
+        const perModel: Record<string, { nCtx?: number; hasToolTemplate: boolean }> = {};
+        for (const id of loaded) {
+          const mp = await getJson(`${o}/props?model=${encodeURIComponent(id)}`, t);
+          const gs = isObj(mp) && isObj(mp.default_generation_settings) ? (mp.default_generation_settings as Record<string, unknown>) : {};
+          if (isObj(mp)) perModel[id] = { nCtx: typeof gs.n_ctx === "number" ? gs.n_ctx : undefined, hasToolTemplate: Boolean(mp.chat_template_tool_use) || /tool/.test(String(mp.chat_template ?? "")) };
+        }
+        return { kind: "llamacpp", version: typeof p.build_info === "string" ? p.build_info : undefined, models: data.map((d) => d.id), meta: { router: true, loaded, perModel } };
+      }
       return {
         kind: "llamacpp",
         version: typeof p.build_info === "string" ? p.build_info : undefined,

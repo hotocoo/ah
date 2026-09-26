@@ -197,3 +197,28 @@ Bun.serve({ hostname: "127.0.0.1", port: Number(a[a.indexOf("--port") + 1]), fet
     expect(managedServer()).toBeNull();
   });
 });
+
+test("a llama.cpp router reports facts for loaded models only, and only they count as resident", async () => {
+  const { fingerprint } = await import("../src/runtimes/discover.ts");
+  const asked: string[] = [];
+  const srv = Bun.serve({
+    port: 0,
+    fetch(req) {
+      const u = new URL(req.url);
+      if (u.pathname === "/v1/models") return Response.json({ data: [{ id: "big", status: { value: "unloaded" } }, { id: "small", status: { value: "loaded" } }] });
+      if (u.pathname === "/props") {
+        const m = u.searchParams.get("model");
+        if (m) asked.push(m);
+        return Response.json(m ? { default_generation_settings: { n_ctx: 32768 }, chat_template: "{{ tools }}" } : { default_generation_settings: { n_ctx: 0 } });
+      }
+      return new Response("nf", { status: 404 });
+    },
+  });
+  try {
+    const r = await fingerprint(`http://127.0.0.1:${srv.port}`);
+    expect(r!.meta).toMatchObject({ router: true, loaded: ["small"], perModel: { small: { nCtx: 32768, hasToolTemplate: true } } });
+    expect(asked).toEqual(["small"]); // never asks about "big": that request would load it
+  } finally {
+    srv.stop(true);
+  }
+});

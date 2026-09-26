@@ -106,6 +106,8 @@ export function localFacts(env: Environment, provider: string, model: string): L
   const facts: LocalModelFacts | undefined = info?.local ?? (rt ? { runtime: provider } : undefined);
   if (!facts || !rt) return facts;
   if (rt.kind === "llamacpp" && typeof rt.meta.nCtx === "number") return { ...facts, fixedContext: rt.meta.nCtx };
+  const routed = (rt.meta.perModel as Record<string, { nCtx?: number }> | undefined)?.[model];
+  if (rt.kind === "llamacpp" && routed?.nCtx) return { ...facts, fixedContext: routed.nCtx };
   if (rt.kind === "lmstudio") {
     const m = (rt.meta.models as { id: string; loaded_context_length?: number; max_context_length?: number }[] | undefined)?.find((x) => x.id === model);
     return { ...facts, fixedContext: m?.loaded_context_length, trainedContext: m?.max_context_length ?? facts.trainedContext };
@@ -119,10 +121,12 @@ export function autoSelectModel(env: Environment): string | null {
   const local = env.catalog
     .all()
     .filter((m) => env.registry.runtimes.has(m.provider) && m.kinds.includes("chat") && !m.kinds.includes("embedding"));
-  const resident = env.runtimes.find((r) => (r.kind === "llamacpp" || r.kind === "lmstudio") && r.models.length);
+  // A llama.cpp router lists unloaded models too: only its loaded ones are resident.
+  const residentModels = (r: (typeof env.runtimes)[number]) => (r.meta.router ? ((r.meta.loaded as string[] | undefined) ?? []) : r.models);
+  const resident = env.runtimes.find((r) => (r.kind === "llamacpp" || r.kind === "lmstudio") && residentModels(r).length);
   if (resident) {
     const key = [...env.registry.runtimes.entries()].find(([, r]) => r === resident)?.[0];
-    if (key) return `${key}/${resident.models[0]}`;
+    if (key) return `${key}/${residentModels(resident)[0]}`;
   }
   const ranked = local.filter((m) => m.toolCall).sort((a, b) => (b.local?.sizeBytes ?? 0) - (a.local?.sizeBytes ?? 0));
   const pick = ranked[0] ?? local[0];
