@@ -19,17 +19,42 @@ const isBinary = (buf: Buffer) => buf.subarray(0, 8000).includes(0);
 
 const TRANSPILE_LOADERS: Record<string, "ts" | "tsx" | "js" | "jsx"> = { ".ts": "ts", ".mts": "ts", ".cts": "ts", ".tsx": "tsx", ".js": "js", ".mjs": "js", ".cjs": "js", ".jsx": "jsx" };
 
-// In-process syntax check after a write (no subprocess, microseconds): a broken edit is
-// reported in the same tool result instead of surfacing turns later in a test run.
-export function syntaxNote(abs: string, text: string): string {
-  const loader = TRANSPILE_LOADERS[extname(abs).toLowerCase()];
-  if (!loader) return "";
+// Syntax-only checkers for other languages, fed the text on stdin. Each is a parse, not a
+// build (milliseconds), and runs only when its binary is installed.
+const SYNTAX_CHECKERS: Record<string, string[]> = {
+  ".py": ["python3", "-c", "import ast,sys\ntry: ast.parse(sys.stdin.read())\nexcept SyntaxError as e: sys.exit(f'line {e.lineno}: {e.msg}')"],
+  ".go": ["gofmt", "-e"],
+  ".rb": ["ruby", "-c"],
+  ".php": ["php", "-l"],
+  ".sh": ["bash", "-n"],
+};
+const SYNTAX_TIMEOUT_MS = 5000;
+// JSON files that conventionally allow comments and trailing commas.
+const JSONC_FILE = /(^|[\\/])(tsconfig[^\\/]*|jsconfig[^\\/]*|\.vscode[\\/].*|\.devcontainer.*)\.json$/i;
+
+function syntaxError(abs: string, text: string): string | null {
+  const ext = extname(abs).toLowerCase();
+  const loader = TRANSPILE_LOADERS[ext];
   try {
-    new Bun.Transpiler({ loader }).transformSync(text);
-    return "";
+    if (loader) new Bun.Transpiler({ loader }).transformSync(text);
+    else if (ext === ".json" && !JSONC_FILE.test(abs)) JSON.parse(text);
   } catch (err) {
-    return `\nWARNING: the file now has a syntax error: ${(err as Error).message ?? String(err)}. Fix it before continuing.`;
+    return (err as Error).message ?? String(err);
   }
+  const checker = SYNTAX_CHECKERS[ext];
+  const bin = checker && Bun.which(checker[0]!);
+  if (!checker || !bin) return null;
+  const r = Bun.spawnSync([bin, ...checker.slice(1)], { stdin: Buffer.from(text), stdout: "pipe", stderr: "pipe", timeout: SYNTAX_TIMEOUT_MS });
+  if (r.exitCode === 0 || r.exitCode === null) return null; // null: timed out, say nothing
+  const out = r.stderr.toString().trim() || r.stdout.toString().trim(); // php -l reports on stdout
+  return out.split("\n").slice(0, 3).join("\n").replace(/^(<standard input>|-):/gm, "line ") || `${checker[0]} exited ${r.exitCode}`;
+}
+
+// Syntax check after a write: a broken edit is reported in the same tool result instead
+// of surfacing turns later in a test run. JS/TS and JSON are checked in-process.
+export function syntaxNote(abs: string, text: string): string {
+  const err = syntaxError(abs, text);
+  return err ? `\nWARNING: the file now has a syntax error: ${err}. Fix it before continuing.` : "";
 }
 
 // A wrong path is usually a wrong directory or extension guess. Name the likely files so the

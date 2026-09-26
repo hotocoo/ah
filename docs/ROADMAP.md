@@ -34,7 +34,7 @@
 4. Runtime management: pull/load/unload models from `ah` (Ollama `/api/pull`, LM Studio `/api/v1/models/load`, llama.cpp router mode), with memory-fit checks from Hugging Face GGUF metadata.
 5. Larger benchmark suites (SWE-bench-style repositories via git fixtures) and best-of-n / verifier modes.
 6. OTLP metrics export; Prometheus endpoint.
-7. LSP diagnostics after edits (today: in-process JS/TS syntax check only).
+7. LSP diagnostics after edits (today: parse-only syntax checks for JS/TS/JSON in-process and Python/Go/Ruby/PHP/shell through installed parsers, D51).
 8. Calibration-aware autonomy: per-model surprise rates from telemetry shown before enabling `computerUse: "auto"` (ARCHITECTURE-NEXT.md).
 9. Evidence-weighted skill distillation: promote high-trust, repeatedly winning lessons into agentskills.io skills.
 10. Counterfactual replay: re-run failed bench trials with a recalled lesson injected to measure whether lessons cause fixes.

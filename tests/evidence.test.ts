@@ -54,6 +54,17 @@ test("syntaxNote flags broken TS and ignores other files", () => {
   expect(syntaxNote("/x/a.md", "(((")).toBe("");
 });
 
+test("syntaxNote checks JSON in-process and other languages with installed parsers", () => {
+  expect(syntaxNote("/x/a.json", '{"a":1,}')).toContain("syntax error");
+  expect(syntaxNote("/x/tsconfig.json", "{// comment\n}")).toBe("");
+  expect(syntaxNote("/x/a.sh", "if then\n")).toContain("syntax error");
+  expect(syntaxNote("/x/a.sh", "echo ok\n")).toBe("");
+  if (Bun.which("python3")) {
+    expect(syntaxNote("/x/a.py", "def f(:\n  pass\n")).toContain("line 1");
+    expect(syntaxNote("/x/a.py", "x = 1\n")).toBe("");
+  }
+});
+
 function setup(script: MockTurn[], memory?: MemoryStore, gateRetries?: number) {
   const root = mkdtempSync(join(tmpdir(), "ah-evidence-"));
   roots.push(root);

@@ -283,3 +283,9 @@ Two more robustness features came out of these runs: project facts in the system
 
 - **Asked for:** a user should understand the commands without reading docs.
 - **Chosen:** each built-in command carries a "use when" line, shown in the web console's `/` autocomplete and in `/help`. After a chat task, the harness suggests one command from what it observed (not from the model's account): `/goal` after the turn limit, `/verify` when files changed with no check after the last edit, `/advisor` when a check still fails or most tool calls failed. `ah run` output does not change, so benchmark event streams stay the same.
+
+## D51. Syntax check after writes covers more languages
+
+- **Found by:** roadmap item 7. The post-write check parsed only JS/TS in-process, so a broken Python, Go, shell or JSON edit surfaced turns later, in a test run or at grading.
+- **Chosen:** JSON is parsed in-process (tsconfig, jsconfig, `.vscode` and devcontainer files skipped: they allow comments). Python (`ast.parse`), Go (`gofmt -e`), Ruby (`ruby -c`), PHP (`php -l`) and shell (`bash -n`) get the file text on stdin from their own parser, only when the binary is installed, with a 5 s cap (a timeout reports nothing). These are parses, not builds: milliseconds, no writes (`ast.parse`, not `py_compile`, so no `__pycache__`). The warning text is unchanged, so the evidence ledger counts it as a failed action as before.
+- **Rejected:** `cargo check`, `go vet`, `tsc` after every write: seconds to minutes per edit, and type errors mid-refactor are expected. Those stay with `run_tests` and the completion gate.
