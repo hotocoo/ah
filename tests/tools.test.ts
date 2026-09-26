@@ -416,3 +416,14 @@ test("read_file answers a repeat read of unchanged lines with a pointer, not the
   ctx.readCache?.clear(); // what compaction does
   expect((await run("read_file", { path: "src/a.ts" })).content).toContain("export const x");
 });
+
+test("directory lookups above the root show the root and say so", async () => {
+  for (const [name, input] of [["list_dir", {}], ["glob", { pattern: "**/*.ts" }], ["grep", { pattern: "add" }]] as const) {
+    const r = await run(name, { ...input, path: dirname(root) });
+    expect(r.isError).toBeFalsy();
+    expect(r.content).toContain("is above the workspace; showing the workspace root");
+    expect(r.content).toContain("a.ts");
+  }
+  expect((await run("list_dir", { path: ".." })).content).toContain("showing the workspace root");
+  expect((await run("read_file", { path: dirname(root) })).isError).toBe(true); // not a lookup
+});

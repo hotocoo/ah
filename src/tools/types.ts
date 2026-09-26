@@ -136,6 +136,16 @@ export function confine(root: string, p: unknown): string {
   return target;
 }
 
+// Directory for a read-only lookup (list_dir, glob, grep, graph). An ancestor of the root
+// means the model thinks the workspace starts higher up: look in the root, and say so.
+export function lookupDir(root: string, p: unknown): { abs: string; note: string } {
+  const absRoot = resolve(root);
+  const target = typeof p === "string" && p !== "" ? resolve(absRoot, p) : absRoot;
+  if (target !== absRoot && !relative(target, absRoot).startsWith(".."))
+    return { abs: absRoot, note: `[${p} is above the workspace; showing the workspace root ${absRoot} instead. Use paths relative to it.]\n` };
+  return { abs: confine(root, (p as string) || "."), note: "" };
+}
+
 export const rel = (root: string, abs: string) => relative(resolve(root), abs) || ".";
 
 export function str(input: Record<string, unknown>, key: string, required = true): string {

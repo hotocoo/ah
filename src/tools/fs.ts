@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import { applyEditTolerant } from "./edit-match.ts";
-import { confine, num, rel, str, ToolError, truncate, type Tool, type ToolContext } from "./types.ts";
+import { confine, lookupDir, num, rel, str, ToolError, truncate, type Tool, type ToolContext } from "./types.ts";
 
 const IMAGE_TYPES: Record<string, string> = {
   ".png": "image/png",
@@ -267,7 +267,7 @@ export const listDirTool: Tool = {
   },
   summarize: (i) => `ls ${i.path ?? "."}`,
   async run(input, ctx) {
-    const abs = confine(ctx.root, (input.path as string) || ".");
+    const { abs, note } = lookupDir(ctx.root, input.path);
     if (!existsSync(abs)) notFound(ctx.root, input.path, "directory");
     const depth = num(input, "depth", 2);
     const lines: string[] = [];
@@ -281,6 +281,6 @@ export const listDirTool: Tool = {
       }
     };
     walk(abs, 1, "");
-    return { content: lines.join("\n") + (lines.length > 500 ? "\n[truncated]" : "") || "[empty]" };
+    return { content: note + (lines.join("\n") + (lines.length > 500 ? "\n[truncated]" : "") || "[empty]") };
   },
 };

@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { extname } from "node:path";
 import { walkFiles } from "./search.ts";
-import { confine, rel, truncate, type Tool } from "./types.ts";
+import { lookupDir, rel, truncate, type Tool } from "./types.ts";
 
 // Language-agnostic code graph from top-level declarations: an outline per file, and for a
 // symbol its definitions, callers (the declaration enclosing each reference) and callees
@@ -118,7 +118,7 @@ export const graphTool: Tool = {
   },
   summarize: (i) => (i.symbol ? `graph ${i.symbol}` : `graph outline ${i.path ?? "."}`),
   async run(input, ctx) {
-    const g = buildGraph(confine(ctx.root, (input.path as string) || "."));
+    const g = buildGraph(lookupDir(ctx.root, input.path).abs);
     const symbol = typeof input.symbol === "string" ? input.symbol.trim() : "";
     return { content: truncate(symbol ? symbolReport(ctx.root, g, symbol) : outline(ctx.root, g)) };
   },

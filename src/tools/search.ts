@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { IGNORED_DIRS } from "./fs.ts";
-import { confine, num, rel, str, ToolError, truncate, type Tool } from "./types.ts";
+import { lookupDir, num, rel, str, ToolError, truncate, type Tool } from "./types.ts";
 
 const MAX_RESULTS = 200;
 
@@ -33,7 +33,7 @@ export const globTool: Tool = {
   },
   summarize: (i) => `glob ${i.pattern}`,
   async run(input, ctx) {
-    const base = confine(ctx.root, (input.path as string) || ".");
+    const { abs: base, note } = lookupDir(ctx.root, input.path);
     const g = new Bun.Glob(str(input, "pattern"));
     const hits: { p: string; m: number }[] = [];
     for (const f of walkFiles(base)) {
@@ -42,7 +42,7 @@ export const globTool: Tool = {
     }
     hits.sort((a, b) => b.m - a.m);
     const shown = hits.slice(0, MAX_RESULTS).map((h) => rel(ctx.root, h.p));
-    return { content: shown.length ? shown.join("\n") + (hits.length > MAX_RESULTS ? `\n[${hits.length - MAX_RESULTS} more]` : "") : "no matches" };
+    return { content: note + (shown.length ? shown.join("\n") + (hits.length > MAX_RESULTS ? `\n[${hits.length - MAX_RESULTS} more]` : "") : "no matches") };
   },
 };
 
@@ -78,7 +78,7 @@ export const grepTool: Tool = {
   summarize: (i) => `grep ${i.pattern}`,
   async run(input, ctx) {
     const pattern = str(input, "pattern");
-    const base = confine(ctx.root, (input.path as string) || ".");
+    const { abs: base, note } = lookupDir(ctx.root, input.path);
     const context = num(input, "context", 0);
     const args = ["--line-number", "--no-heading", "--color=never", "--max-count=50", "--hidden"];
     for (const d of IGNORED_DIRS) args.push("--glob", `!${d}`);
@@ -90,7 +90,7 @@ export const grepTool: Tool = {
     const rgOut = await ripgrep(args, ctx.root, ctx.signal);
     if (rgOut !== null) {
       const clean = rgOut.trim().replace(/^\.\//gm, "");
-      return { content: clean ? truncate(clean) : "no matches" };
+      return { content: note + (clean ? truncate(clean) : "no matches") };
     }
 
     // Fallback: JavaScript regex over the tree.
@@ -115,6 +115,6 @@ export const grepTool: Tool = {
       });
       if (fileHit && input.files_only) out.push(rel(ctx.root, f));
     }
-    return { content: out.length ? truncate(out.join("\n")) : "no matches" };
+    return { content: note + (out.length ? truncate(out.join("\n")) : "no matches") };
   },
 };

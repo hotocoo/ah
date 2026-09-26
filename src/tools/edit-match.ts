@@ -69,7 +69,7 @@ export function nearestLines(text: string, oldStr: string): string[] {
 // onInexact: called instead of the exact-only error, e.g. to ask for a read of an unread file.
 export function applyEditTolerant(text: string, oldStr: string, newStr: string, replaceAll: boolean, exactOnly = false, onInexact?: () => never): EditResult {
   if (oldStr === "") throw new ToolError("old_string must not be empty");
-  if (oldStr === newStr) throw new ToolError("old_string and new_string are identical");
+  if (oldStr === newStr) throw new ToolError("old_string and new_string are identical, so nothing would change. new_string must be the text as it should read after the edit; if the file already reads that way, this change is done.");
   const crlf = text.includes("\r\n");
   const src = crlf ? text.replace(/\r\n/g, "\n") : text;
   const oldN = oldStr.replace(/\r\n/g, "\n");
