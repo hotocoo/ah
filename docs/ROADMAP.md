@@ -8,7 +8,7 @@
 - Token counts before a request are estimated (≈4 chars/token); exact counts come from the runtime afterwards.
 - `ah chat` has no rich TUI (line-based REPL); the web app is the richer interface.
 - No sandbox container for the agent's shell commands (workspace confinement is path-level; commands run as the user). Benchmarks run in throwaway directories.
-- Windows is untested; desktop control reports itself unavailable there.
+- Windows is untested (the release `.exe` and `Start ah.cmd` launcher are built but never run on Windows); desktop control reports itself unavailable there. The macOS `.dmg` is ad-hoc signed, not notarized.
 - Desktop control verified live on macOS (screenshot, cursor, move, scroll through the tool; approval flow in the web console with a scripted model). The Linux xdotool backend is implemented but not verified on a real X11 session. It needs the Screen Recording and Accessibility permissions for the terminal on macOS.
 - MCP client tested against fake stdio and HTTP servers; not yet against a large third-party server catalog.
 - Evidence-loop check detection is heuristic: the detected test command, or a shell segment that runs a toolchain program (heredocs, quotes and text-only programs ignored, D44). Lessons record what was done, not why.
@@ -22,6 +22,7 @@
 - Small-model slips found by benchmarking fixed: seconds as timeouts, misplaced absolute paths, new files beside the root, runner-specific test filters, broken tool-call JSON, server-side tool-parse failures, dropped streams (D39, D41, D42, D45, D46).
 - Bench trials run alone in private directories (D40); `--no-turn-limit` gives ah the external harnesses' time-only budget.
 - Recursive deletion of the workspace needs approval (D47); runtime refs survive another server stopping (D48).
+- Desktop release artifacts: macOS `.dmg` with a launcher app, Windows `.zip` with `ah.exe`, Linux binaries (`bun run release`, D49). Commands explain when to use them, and chat suggests the next one (D50).
 
 ## Next
 

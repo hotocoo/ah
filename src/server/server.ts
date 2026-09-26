@@ -730,8 +730,14 @@ export function findFiles(root: string, query: string, limit = 20): string[] {
 export const DEFAULT_PORT = 4747;
 
 export async function cmdServe(argv: string[]): Promise<number> {
-  const { values: v } = parseArgs({ args: argv, strict: false, options: { port: { type: "string", short: "p" }, cwd: { type: "string", short: "C" }, open: { type: "boolean" }, "no-open": { type: "boolean" } } });
-  const root = resolve((v.cwd as string | undefined) ?? process.cwd());
+  const { values: v } = parseArgs({ args: argv, strict: false, options: { port: { type: "string", short: "p" }, cwd: { type: "string", short: "C" }, open: { type: "boolean" }, "no-open": { type: "boolean" }, pick: { type: "boolean" } } });
+  // --pick (used by the desktop launchers) asks for the project folder with a native dialog.
+  const picked = v.pick ? pickFolder() : undefined;
+  if (picked === null) {
+    process.stdout.write("No folder chosen. Run ah serve -C <folder> to pick one yourself.\n");
+    return 0;
+  }
+  const root = resolve(picked ?? (v.cwd as string | undefined) ?? process.cwd());
   const wanted = v.port === undefined ? DEFAULT_PORT : Number(v.port);
   const env = await buildEnvironment({ cwd: root });
   let started: Awaited<ReturnType<typeof startServer>>;
@@ -748,6 +754,24 @@ export async function cmdServe(argv: string[]): Promise<number> {
   if (shouldOpen) openBrowser(url);
   await new Promise(() => {});
   return 0;
+}
+
+// Native folder dialog: the chosen path, null when cancelled, undefined when no dialog exists here.
+export function pickFolder(): string | null | undefined {
+  const prompt = "Choose the project folder for ah";
+  const cmd =
+    process.platform === "darwin"
+      ? ["osascript", "-e", `POSIX path of (choose folder with prompt "${prompt}")`]
+      : process.platform === "win32"
+        ? ["powershell", "-NoProfile", "-Command", `Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = '${prompt}'; if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }`]
+        : ["zenity", "--file-selection", "--directory", `--title=${prompt}`];
+  try {
+    const r = Bun.spawnSync(cmd, { stdout: "pipe", stderr: "ignore" });
+    const path = r.stdout.toString().trim();
+    return r.exitCode === 0 && path ? path : null;
+  } catch {
+    return undefined;
+  }
 }
 
 function openBrowser(url: string): void {

@@ -16,7 +16,13 @@ Nothing about models or vendors is hardcoded: runtimes are discovered by port sc
 
 ## Install
 
-Requires [Bun](https://bun.sh) ≥ 1.4.
+**Desktop download.** `bun run release` writes the artifacts to `dist/release/`:
+
+- macOS: `ah-<version>-macos-<arch>.dmg`. Drag `ah.app` to Applications. The first launch needs right-click, then Open (the app is ad-hoc signed, not notarized). Opening it asks for a project folder, then the web app opens in your browser. Closing the Terminal window stops ah. The CLI is inside the app: `ln -s /Applications/ah.app/Contents/MacOS/ah /usr/local/bin/ah`.
+- Windows: `ah-<version>-windows-x64.zip`. Unzip, run `Start ah.cmd`. Untested on a real Windows machine so far.
+- Linux: `ah-<version>-linux-<arch>` is a single binary; `ah serve --pick` uses `zenity` for the folder dialog.
+
+**From source.** Requires [Bun](https://bun.sh) ≥ 1.4.
 
 ```bash
 git clone https://github.com/hotocoo/ah && cd ah
@@ -228,6 +234,7 @@ Raw results, per-trial logs and Markdown reports: [`examples/bench/`](examples/b
 bun test            # unit + integration tests (no network, no models needed)
 bun run typecheck
 bun run bench:offline   # the suite against scripted reference solutions
+bun run release         # CLI binaries for every OS, macOS .dmg, Windows .zip, SHA256SUMS
 ```
 
 License: MIT.

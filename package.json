@@ -12,6 +12,7 @@
     "test:coverage": "bun test --coverage",
     "typecheck": "tsc --noEmit",
     "build": "bun build src/cli/main.ts --compile --outfile dist/ah",
+    "release": "bun scripts/release.ts",
     "bench:offline": "bun run src/cli/main.ts bench run --model mock/scripted --trials 3"
   },
   "dependencies": {

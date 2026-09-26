@@ -272,3 +272,14 @@ Two more robustness features came out of these runs: project facts in the system
 
 - **Found by:** the 27B long-horizon run. With llama-servers on :8080 and :8081, the 27B was `llamacpp-8081/...`. When the :8080 server went away, discovery renamed :8081 to plain `llamacpp`, and the saved ref no longer resolved ("is not served by a local runtime").
 - **Chosen:** keys stay as before (first server of a kind gets the bare kind), and every runtime also answers to `<kind>-<port>` for lookups (`get`, `has`). Listings do not show the alias twice.
+
+## D49. Desktop release: a launcher around the CLI, not a second app
+
+- **Asked for:** `.dmg` and `.exe` downloads that a user with no prior knowledge can open.
+- **Chosen:** `scripts/release.ts` cross-compiles the same `bun --compile` binary for macOS, Linux and Windows (the web UI and fonts are embedded, so the binary needs no files beside it). `ah.app` is a launcher that opens a Terminal window running `ah serve --pick`: a native folder dialog, then the browser. Closing the window stops the server, so no hidden process keeps running. Windows gets the same flow through `Start ah.cmd`. No Electron or webview shell: it would duplicate the web app and add a large runtime for no new capability.
+- **Limits:** ad-hoc signed (right-click, then Open on first launch); the Windows launcher and its folder dialog are untested on a real machine.
+
+## D50. Commands say when to use them
+
+- **Asked for:** a user should understand the commands without reading docs.
+- **Chosen:** each built-in command carries a "use when" line, shown in the web console's `/` autocomplete and in `/help`. After a chat task, the harness suggests one command from what it observed (not from the model's account): `/goal` after the turn limit, `/verify` when files changed with no check after the last edit, `/advisor` when a check still fails or most tool calls failed. `ah run` output does not change, so benchmark event streams stay the same.

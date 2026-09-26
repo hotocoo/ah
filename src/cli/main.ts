@@ -23,6 +23,7 @@ Usage:
   ah image "<prompt>" -o file   Generate an image with a discovered image backend
   ah 3d "<prompt>" -o file.glb  Generate a 3D model
   ah serve [--port N] [--no-open] Web app at http://127.0.0.1:4747/ (opens your browser)
+                                --pick asks for the project folder in a dialog
   ah memory [list|search|add|rm] Persistent memory (verified lessons, notes, episodes)
   ah mcp                        Connect configured MCP servers and list their tools
   ah plugins                    Plugins and skills that load in this workspace
