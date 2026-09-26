@@ -31,6 +31,12 @@ bun run build            # single binary: dist/ah
 ./dist/ah doctor         # or: bun src/cli/main.ts doctor
 ```
 
+## First run
+
+1. Open ah (the app, or `ah serve`) and pick a project folder.
+2. No model yet? Open **Models**. "On this machine" lists GGUF files already in your Hugging Face cache or LM Studio folders; **Start model server** serves them all through one llama.cpp process (needs `llama-server`: `brew install llama.cpp`). A model loads the first time you pick it. Or add a provider key in the same tab.
+3. In **Console**, pick the model from the dropdown and describe a task. Type `/` for commands (each says when to use it); after a command, its options are listed too (models after `/advisor`, intervals after `/loop`, files after `/graph`). Hover any tab or control for what it does.
+
 ## Use
 
 ```bash
@@ -53,7 +59,7 @@ ah trust                                    # allow this workspace's own .mcp.js
 AH_COMPUTER=auto ah run --yes "open Safari and search for bun release notes"   # desktop control without prompts
 ```
 
-Chat commands (`ah chat` and the web console):
+Chat commands (`ah chat` and the web console; Tab in `ah chat` completes them and their arguments):
 
 | command | what it does |
 |---|---|
