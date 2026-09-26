@@ -168,18 +168,19 @@ export interface SettingSpec {
   key: string;
   type: "string" | "number" | "boolean" | "list";
   choices?: string[];
+  models?: "chat" | "image-gen"; // a provider/model ref: the page offers discovered models of this kind
   help: string;
   group: string;
 }
 export const SETTINGS: SettingSpec[] = [
-  { key: "defaultModel", type: "string", group: "Models", help: "provider/model used when none is picked. Empty: the best discovered local model." },
+  { key: "defaultModel", type: "string", models: "chat", group: "Models", help: "provider/model used when none is picked. Empty: the best discovered local model." },
   { key: "reasoning", type: "string", choices: ["off", "low", "medium", "high", "max"], group: "Models", help: "Reasoning effort requested from models that support it." },
   { key: "maxTokens", type: "number", group: "Models", help: "Output cap per model call (also capped by the model's own limit)." },
   { key: "contextWindow", type: "number", group: "Models", help: "Context window wanted for local models; capped by the trained maximum and free memory. Empty: sized automatically." },
   { key: "toolProtocol", type: "string", choices: ["auto", "native", "text"], group: "Models", help: "Native tool calls, tools described in the prompt, or auto (native when the runtime reports tool support)." },
-  { key: "imageModel", type: "string", group: "Models", help: "provider/model for image generation. Empty: first discovered image backend." },
-  { key: "model3d", type: "string", group: "Models", help: "provider/model that designs 3D scenes. Empty: the chat model." },
-  { key: "advisorModel", type: "string", group: "Models", help: "Stronger provider/model the agent consults on its own through the advisor tool (like /advisor for one session); also judges /verify and /goal. Empty: no advisor tool, the chat model judges." },
+  { key: "imageModel", type: "string", models: "image-gen", group: "Models", help: "provider/model for image generation. Empty: first discovered image backend." },
+  { key: "model3d", type: "string", models: "chat", group: "Models", help: "provider/model that designs 3D scenes. Empty: the chat model." },
+  { key: "advisorModel", type: "string", models: "chat", group: "Models", help: "Stronger provider/model the agent consults on its own through the advisor tool (like /advisor for one session); also judges /verify and /goal. Empty: no advisor tool, the chat model judges." },
   { key: "permissionMode", type: "string", choices: ["ask", "auto", "read-only"], group: "Agent", help: "Default permissions for new sessions. auto still asks for dangerous commands and paths outside the workspace." },
   { key: "maxTurns", type: "number", group: "Agent", help: "Model calls allowed per task before it stops." },
   { key: "evidenceGate", type: "boolean", group: "Agent", help: "A task that changed files must pass a check (tests, build) before it may finish." },

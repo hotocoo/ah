@@ -397,6 +397,13 @@ function settingControl(f) {
   const v = f.value;
   if (f.type === "boolean") return `<input type="checkbox" id="${id}" data-key="${esc(f.key)}" ${v ? "checked" : ""} />`;
   if (f.choices) return `<select id="${id}" data-key="${esc(f.key)}">${f.choices.map((c) => `<option ${c === v ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>`;
+  if (f.models) {
+    // A model ref is picked from what ah discovered; a configured ref not found now stays listed.
+    const refs = (settingModels[f.models] ?? []).map((m) => `${m.provider}/${m.id}`);
+    if (v && !refs.includes(v)) refs.unshift(v);
+    const name = (r) => (r.includes("//") ? r.split("/").pop().replace(/\.gguf$/i, "") : r);
+    return `<select id="${id}" data-key="${esc(f.key)}"><option value="">${esc(f.default || "auto")}</option>${refs.map((r) => `<option value="${esc(r)}" title="${esc(r)}" ${r === v ? "selected" : ""}>${esc(name(r))}</option>`).join("")}</select>`;
+  }
   if (f.type === "list") return `<textarea id="${id}" data-key="${esc(f.key)}" rows="2" spellcheck="false">${esc((v ?? []).join("\n"))}</textarea>`;
   return `<input id="${id}" data-key="${esc(f.key)}" type="${f.type === "number" ? "number" : "text"}" value="${esc(v ?? "")}" placeholder="${esc(f.default ?? "auto")}" />`;
 }
@@ -417,7 +424,17 @@ function renderSettings(d) {
     .join("");
   if (document.activeElement !== $("#set-raw")) $("#set-raw").value = d.raw;
 }
-loaders.settings = async () => renderSettings(await api("/api/config"));
+const settingModels = {};
+loaders.settings = async () => {
+  const [cfg, chat, img] = await Promise.all([
+    api("/api/config"),
+    api("/api/models?available=1&kind=chat", undefined, true).catch(() => []),
+    api("/api/models?available=1&kind=image-gen", undefined, true).catch(() => []),
+  ]);
+  settingModels.chat = chat.sort((a, b) => Number(b.local) - Number(a.local));
+  settingModels["image-gen"] = img;
+  renderSettings(cfg);
+};
 async function saveSetting(key, value, el) {
   try {
     renderSettings(await api("/api/config", { key, value }));
