@@ -254,7 +254,7 @@ td.empty-cell { color: var(--muted); text-align: center; height: 64px; }
 
 /* ---------- controls ---------- */
 input, select, textarea { font: inherit; color: inherit; }
-input[type="text"], input[type="search"], select, textarea { width: 100%; min-height: 32px; padding: 6px var(--s-3); border: 1px solid var(--border-strong); border-radius: var(--r-2); background: var(--surface); color: var(--text); font-size: var(--fs-13); transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease); }
+input[type="text"], input[type="search"], input[type="number"], input[type="url"], input[type="password"], select, textarea { width: 100%; min-height: 32px; padding: 6px var(--s-3); border: 1px solid var(--border-strong); border-radius: var(--r-2); background: var(--surface); color: var(--text); font-size: var(--fs-13); transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease); }
 select { width: auto; padding-right: var(--s-6); appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 13px) 50%, calc(100% - 9px) 50%; background-size: 4px 4px; background-repeat: no-repeat; }
 textarea { resize: vertical; line-height: 1.5; }
 input::placeholder, textarea::placeholder { color: var(--muted); }
@@ -728,7 +728,8 @@ pre.notice { margin: var(--s-1) var(--s-2); font: var(--fs-12)/1.5 var(--mono); 
 :root[data-style="photoreal"] input, :root[data-style="photoreal"] select, :root[data-style="photoreal"] textarea:not(#chat-input) { background-color: var(--glass-input); }
 :root[data-style="photoreal"] .tool-body pre { background: oklch(from var(--bg) l c h / 0.5); }
 
-.photo-credit { position: fixed; right: 14px; bottom: 8px; z-index: 3; max-width: 46ch; font-size: 10.5px; color: oklch(100% 0 0 / 0.7); text-shadow: 0 1px 2px oklch(0% 0 0 / 0.6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Photo credit sits in the rail footer, in flow, so it never covers page content. */
+.photo-credit { margin: 0 0 var(--s-2); padding: 0 2px; font-size: var(--fs-11); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .photo-credit a { color: inherit; }
 :root:not([data-style="photoreal"]) .photo-credit { display: none; }
 
@@ -750,3 +751,7 @@ pre.notice { margin: var(--s-1) var(--s-2); font: var(--fs-12)/1.5 var(--mono); 
 .tune-panel label[hidden] { display: none; }
 .tune-panel { width: 340px; }
 .tune-panel label { grid-template-columns: 1fr 150px; }
+
+/* Page headings sit directly on the photo: a soft shadow keeps them readable on bright skies. */
+:root[data-style="photoreal"] .page-head .title, :root[data-style="photoreal"] .page-head .lede { color: oklch(98% 0 0); text-shadow: 0 1px 3px oklch(0% 0 0 / 0.55), 0 0 12px oklch(0% 0 0 / 0.35); }
+:root[data-style="photoreal"] .page-head .lede code { color: inherit; }
