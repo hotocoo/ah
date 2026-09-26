@@ -32,7 +32,7 @@
 1. Container sandbox (`--sandbox docker`) for agent shell commands and bench trials.
 2. Image-to-3D adapters (Hunyuan3D-2 API server, TRELLIS.2) and a text → image → 3D pipeline.
 3. Grammar-constrained tool calls for llama.cpp (`response_format` json_schema) as an opt-in, measured on the bench (watch the "constraint tax").
-4. Runtime management: pull/load/unload models from `ah` (Ollama `/api/pull`, LM Studio `/api/v1/models/load`, llama.cpp router mode), with memory-fit checks from Hugging Face GGUF metadata.
+4. Runtime management: pull/load/unload models from `ah` (Ollama `/api/pull`, LM Studio `/api/v1/models/load`, llama.cpp router mode), with memory-fit checks from Hugging Face GGUF metadata. Partial (D56): the Models tab starts a llama.cpp router over GGUF files already on disk; pulls and downloads remain.
 5. Larger benchmark suites (SWE-bench-style repositories via git fixtures) and best-of-n / verifier modes.
 6. OTLP metrics export; Prometheus endpoint.
 7. LSP diagnostics after edits (today: parse-only syntax checks for JS/TS/JSON in-process and Python/Go/Ruby/PHP/shell through installed parsers, D51).

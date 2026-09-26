@@ -149,3 +149,46 @@ test("a runtime also answers to <kind>-<port>, so refs survive another server st
   expect(one.runtimes.get("llamacpp-8081")?.baseURL).toBe("http://127.0.0.1:8081");
   expect(one.has("llamacpp-9999")).toBe(false);
 });
+
+describe("local model launcher", () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, chmodSync, readFileSync } = require("node:fs") as typeof import("node:fs");
+  const { join } = require("node:path") as typeof import("node:path");
+  const { tmpdir } = require("node:os") as typeof import("node:os");
+
+  test("finds GGUF files, names HF ones by repo, skips mmproj, later split parts and dangling links", async () => {
+    const { localModelFiles, presetIni } = await import("../src/runtimes/launch.ts");
+    const hub = mkdtempSync(join(tmpdir(), "ah-hub-"));
+    const snap = join(hub, "models--Org--Repo-GGUF", "snapshots", "abc");
+    mkdirSync(join(hub, "models--Org--Repo-GGUF", "blobs"), { recursive: true });
+    mkdirSync(snap, { recursive: true });
+    writeFileSync(join(hub, "models--Org--Repo-GGUF", "blobs", "b1"), "x".repeat(10));
+    symlinkSync(join(hub, "models--Org--Repo-GGUF", "blobs", "b1"), join(snap, "m-Q8_0.gguf"));
+    symlinkSync(join(hub, "missing"), join(snap, "partial.gguf"));
+    for (const f of ["mmproj-f16.gguf", "big-00001-of-00002.gguf", "big-00002-of-00002.gguf"]) writeFileSync(join(snap, f), "y");
+    const files = localModelFiles([hub]);
+    expect(files.map((f) => f.name)).toEqual(["Org/Repo-GGUF:big-00001-of-00002", "Org/Repo-GGUF:m-Q8_0"]);
+    expect(files.find((f) => f.name.endsWith("m-Q8_0"))!.sizeBytes).toBe(10);
+    expect(presetIni(files, new Set(["Org/Repo-GGUF"]))).toBe("");
+    expect(presetIni(files)).toContain(`[Org/Repo-GGUF:m-Q8_0]\nmodel = ${join(snap, "m-Q8_0.gguf")}\n`);
+  });
+
+  test("starts one router server, reuses it, stops it", async () => {
+    const { startLocalServer, stopLocalServer, managedServer } = await import("../src/runtimes/launch.ts");
+    const dir = mkdtempSync(join(tmpdir(), "ah-launch-"));
+    const bin = join(dir, "llama-server");
+    // A fake llama-server: lists nothing in its cache, answers /health on --port.
+    writeFileSync(bin, `#!/usr/bin/env bun
+const a = process.argv;
+if (a.includes("--cache-list")) { console.log("number of models in cache: 0"); process.exit(0); }
+Bun.serve({ hostname: "127.0.0.1", port: Number(a[a.indexOf("--port") + 1]), fetch: () => new Response("ok") });
+`);
+    chmodSync(bin, 0o755);
+    const ini = join(dir, "models.ini");
+    const a = await startLocalServer({ bin, files: [{ name: "x", path: "/m/x.gguf", sizeBytes: 1 }], iniPath: ini });
+    expect(await (await fetch(`${a.baseURL}/health`)).text()).toBe("ok");
+    expect(readFileSync(ini, "utf8")).toBe("[x]\nmodel = /m/x.gguf\n");
+    expect((await startLocalServer({ bin, files: [], iniPath: ini })).port).toBe(a.port);
+    expect(stopLocalServer()).toBe(true);
+    expect(managedServer()).toBeNull();
+  });
+});

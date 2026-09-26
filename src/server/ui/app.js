@@ -311,8 +311,37 @@ function lazyTable(sel, cols, rows, empty) {
   more();
 }
 
+// Model files already on disk, and one button to serve them: no terminal needed.
+async function renderLocal() {
+  const d = await api("/api/local-models", undefined, true).catch(() => null);
+  if (!d) return;
+  const btn = (act, label, cls = "ghost") => `<button type="button" class="${cls} sm" data-local="${act}">${label}</button>`;
+  $("#local-help").innerHTML = d.running
+    ? `A model server is running at <code>${esc(d.running.baseURL)}</code>. Pick one of these models in Console; it loads on first use, one at a time. ${btn("stop", "Stop server")}`
+    : !d.llamaServer
+      ? `${plural(d.files.length, "model file")} found. To run them, install llama.cpp (macOS: <code>brew install llama.cpp</code>), then come back here.`
+      : d.files.length
+        ? `${plural(d.files.length, "model file")} found. Start a server to use them; nothing loads until you pick a model. ${btn("start", "Start model server", "primary")}`
+        : "No model files found in the Hugging Face cache or LM Studio folders. Add a provider key below, or download a GGUF model.";
+  $("#local-files").innerHTML = d.files.map((f) => `<div class="prov"><div class="prov-name"><strong>${esc(f.name.split(":").pop())}</strong><span class="meta" title="${esc(f.path)}">${esc(f.name.includes(":") ? f.name.split(":")[0] : f.path)} · ${gb(f.sizeBytes)}</span></div></div>`).join("");
+}
+$("#local-cell").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-local]");
+  if (!b) return;
+  b.disabled = true;
+  b.textContent = b.dataset.local === "start" ? "Starting..." : "Stopping...";
+  try {
+    await api(`/api/local-models/${b.dataset.local}`, {});
+  } catch (err) {
+    $("#local-cell").append(alertBox("Could not change the model server", err.message));
+  }
+  await renderLocal();
+  loaders.models();
+});
+
 let kindsFilled = false;
 loaders.models = async () => {
+  renderLocal();
   shimmer("#models");
   const q = new URLSearchParams({ q: $("#m-q").value, kind: $("#m-kind").value, ...($("#m-local").checked ? { local: "1" } : {}), ...($("#m-avail").checked ? { available: "1" } : {}), ...($("#m-tools").checked ? { tools: "1" } : {}) });
   const ms_ = await api(`/api/models?${q}`);

@@ -864,7 +864,7 @@ export async function loadConsole() {
   // A picker, not free text: every choice here is a model ah found and can call.
   const current = filled ? $("#chat-model").value : doc.defaultModel ?? "";
   $("#chat-model").innerHTML =
-    `<option value="">auto: best local model</option>` +
+    `<option value="">${models.length ? "auto: best local model" : "no model running: start one in Models"}</option>` +
     models
       .sort((a, b) => Number(b.local) - Number(a.local))
       .map((m) => `<option value="${esc(`${m.provider}/${m.id}`)}" title="${esc(`${m.provider}/${m.id}`)}">${esc(shortName(m))} · ${esc([m.local ? "local" : m.provider, m.contextWindow ? `${compact(m.contextWindow)} ctx` : "", m.reasoning ? "reasoning" : ""].filter(Boolean).join(" · "))}</option>`)

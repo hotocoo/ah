@@ -14,6 +14,7 @@ import type { McpServerConfig } from "../mcp/client.ts";
 import { walkFiles } from "../tools/search.ts";
 import { discoverBackend } from "../tools/computer.ts";
 import { checkSetting, defaultConfig, getPath, parseModelRef, SETTINGS } from "../config.ts";
+import { localModelFiles, managedServer, startLocalServer, stopLocalServer } from "../runtimes/launch.ts";
 import { resolveImageBackend } from "../media/image.ts";
 import { compileScene, designScene } from "../media/model3d.ts";
 import { COMMANDS, runCommand, suggestNext } from "../agent/commands.ts";
@@ -200,6 +201,19 @@ export async function startServer(opts: { port: number; root: string; env?: Envi
             if (req.method !== "POST") return json({ error: "POST required" }, 405);
             await refreshProviders(env, { refresh: true });
             return json({ models: env.catalog.all().length, providers: usableProviders(), errors: env.catalog.errors });
+          case "/api/local-models":
+            return json({ files: localModelFiles(), llamaServer: Boolean(Bun.which("llama-server")), running: managedServer() });
+          case "/api/local-models/start":
+          case "/api/local-models/stop": {
+            if (req.method !== "POST") return json({ error: "POST required" }, 405);
+            try {
+              const running = url.pathname.endsWith("/start") ? await startLocalServer() : (stopLocalServer(), null);
+              await refreshProviders(env);
+              return json({ running });
+            } catch (err) {
+              return json({ error: (err as Error).message }, 500);
+            }
+          }
           case "/api/model-controls":
             return json(await modelControls(env, q.get("model") || env.cfg.defaultModel || autoSelectModel(env) || "mock/echo"));
           case "/api/providers":
