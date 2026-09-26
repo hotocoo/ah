@@ -427,3 +427,12 @@ test("directory lookups above the root show the root and say so", async () => {
   expect((await run("list_dir", { path: ".." })).content).toContain("showing the workspace root");
   expect((await run("read_file", { path: dirname(root) })).isError).toBe(true); // not a lookup
 });
+
+test("a multi-line edit miss names the first differing line and shows the real block", async () => {
+  await run("read_file", { path: "src/a.ts" });
+  const r = await run("edit_file", { path: "src/a.ts", old_string: "export function add(a: number, b: number) {\n  return a + b;\n}", new_string: "x" });
+  expect(r.isError).toBe(true);
+  expect(r.content).toContain("Its first line matches file line 1, then line 2 differs");
+  expect(r.content).toMatch(/file line 2 is " +return a - b;"/);
+  expect(r.content).toMatch(/1\texport function add\(a: number, b: number\) \{\n2\t +return a - b;\n3\t\}/);
+});

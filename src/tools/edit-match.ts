@@ -66,6 +66,26 @@ export function nearestLines(text: string, oldStr: string): string[] {
   return scored.map((x) => `${x.i + 1}: ${JSON.stringify(x.l)}`);
 }
 
+// A multi-line old_string usually starts right and drifts: the model misremembers a
+// middle line. Finds the file position where the most leading old lines match (ignoring
+// whitespace), names the first line that differs, and shows the real block to copy.
+export function divergence(fileLines: string[], oldLines: string[]): string | null {
+  if (oldLines.length < 2) return null;
+  let best = { at: -1, n: 0 };
+  for (let i = 0; i < fileLines.length; i++) {
+    let n = 0;
+    while (n < oldLines.length && i + n < fileLines.length && norm(fileLines[i + n]!) === norm(oldLines[n]!)) n++;
+    if (n > best.n) best = { at: i, n };
+  }
+  if (best.n === 0 || norm(oldLines[0]!) === "") return null;
+  const { at, n } = best;
+  const got = fileLines[at + n];
+  const shown = fileLines.slice(at, Math.min(fileLines.length, at + Math.min(oldLines.length + 2, 40)));
+  const block = shown.map((l, k) => `${at + k + 1}\t${l}`).join("\n");
+  const where = got === undefined ? "the file ends there" : `file line ${at + n + 1} is ${JSON.stringify(got)}`;
+  return `Its first ${n > 1 ? `${n} lines match` : "line matches"} file line ${at + 1}, then line ${n + 1} differs: you wrote ${JSON.stringify(oldLines[n])}, ${where}. The file there now reads:\n${block}\nCopy old_string from these lines.`;
+}
+
 // onInexact: called instead of the exact-only error, e.g. to ask for a read of an unread file.
 export function applyEditTolerant(text: string, oldStr: string, newStr: string, replaceAll: boolean, exactOnly = false, onInexact?: () => never): EditResult {
   if (oldStr === "") throw new ToolError("old_string must not be empty");
@@ -98,6 +118,8 @@ export function applyEditTolerant(text: string, oldStr: string, newStr: string, 
   if (hits.length === 0) {
     if (newN.trim().length >= MIN_APPLIED_CHARS && src.includes(newN))
       throw new ToolError("old_string not found, but the file already contains new_string: the edit looks already applied. Re-read the file before editing again.");
+    const diverged = divergence(fileLines, oldLines);
+    if (diverged) throw new ToolError(`old_string not found. ${diverged}`);
     const near = nearestLines(src, oldN);
     throw new ToolError(`old_string not found; re-read the file and copy the exact text.${near.length ? ` Closest lines:\n${near.join("\n")}` : ""}`);
   }

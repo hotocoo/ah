@@ -303,3 +303,9 @@ Two more robustness features came out of these runs: project facts in the system
 - **Chosen:** `list_dir`, `glob`, `grep` and `graph` given the root or any ancestor of it (absolute or `..`) look in the root, and the result starts with one line saying the path is above the workspace and which root was used. Result paths stay relative to the root, as before. File tools (`read_file`, edits, writes) keep the error: a file path above the root names a real file the agent must not touch.
 - **Not yet checked on a real model:** compare the "escapes workspace" count on the next core run.
 - **Also:** an `edit_file` with identical `old_string` and `new_string` (51 errors in the same logs, often retried) now says what `new_string` must be and that an already-applied change is done.
+
+## D54. An edit miss names the line that differs
+
+- **Found by:** `~/.ah/events` for 2026-09-25 (real-model runs): 143 "old_string not found" errors. 110 had a multi-line `old_string`; in 76 of those its first line was in the file. The model started at the right place and misremembered a later line, but the error listed three loosely similar lines and never said where the block went wrong, so the same edit was often retried unchanged.
+- **Chosen:** for a multi-line miss, find the file position where the most leading `old_string` lines match (ignoring whitespace), name the first differing line (what the model wrote, what the file has), and show the real block, numbered, to copy from (at most 40 lines). Single-line misses keep the closest-lines list. The coaching lesson for edit misses matches both forms.
+- **Not yet checked on a real model.**

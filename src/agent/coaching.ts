@@ -13,7 +13,7 @@ interface ErrorClass {
 
 const CLASSES: ErrorClass[] = [
   { id: "copied-prefix", match: /matched after removing copied line numbers/, hint: "old_string must be the file's text only: no read_file line numbers (\"12\\t\") and no \">\" markers." },
-  { id: "stale-old", match: /old_string not found; re-read/, hint: "When an edit misses, re-read the file first and copy old_string from the fresh output." },
+  { id: "stale-old", match: /old_string not found[;.] /, hint: "When an edit misses, re-read the file first and copy old_string from the fresh output." },
   { id: "already-applied", match: /already contains new_string/, hint: "Check whether an edit already landed before repeating it." },
   { id: "ambiguous", match: /old_string matches \d+ (times|places)/, hint: "Make old_string unique: include a neighbouring line or two." },
   { id: "identical", match: /old_string and new_string are identical/, hint: "An edit must change something; never send identical old_string and new_string." },
