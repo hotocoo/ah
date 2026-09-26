@@ -295,20 +295,20 @@ Two more robustness features came out of these runs: project facts in the system
 - **Found by:** event logs in `~/.ah/events` (2026-09-23 to 26, bench and chat runs): 217 of 2,330 `read_file` calls repeated an earlier call with the same arguments in the same run, with no edit, write, `bash` or compaction between them (102 of 336 runs). Each copy costs its full size in context and adds nothing.
 - **Chosen:** `read_file` keeps a hash of each result by path and range. When the same range reads back identical, the result is one line saying it is unchanged since the last read and to act on it. Any change to the file, or another range, returns content as before. The cache is cleared whenever history is rewritten (both compaction strategies) and when an agent is created, so a pointer never refers to a result the model no longer has.
 - **Rejected:** caching across a compaction (the earlier result may be elided or summarised away); per-file instead of per-range keys (a model paging through a file would get pointers for new pages).
-- **Not yet checked on a real model:** whether the pointer text stops re-reads or makes a small model loop. Check with the repeat-read count from the events script on the next core run.
+- **Checked on a real model** (core suite, LFM2.5-2.6B, `246e7e9`, `examples/bench/2026-09-26-lfm-t5`): 103 of 424 reads were answered with the pointer; no loop (the longest run of consecutive pointers was 4).
 
 ## D53. Directory lookups above the root look in the root
 
 - **Found by:** `~/.ah/events` for 2026-09-25: 222 "path escapes workspace" errors, most of them `glob` and `list_dir` on the root's parent (`…/ah-trial-X` for a root `…/ah-trial-X/<task>`, the D40 layout), repeated up to 25 times in one trial although the error named the root.
 - **Chosen:** `list_dir`, `glob`, `grep` and `graph` given the root or any ancestor of it (absolute or `..`) look in the root, and the result starts with one line saying the path is above the workspace and which root was used. Result paths stay relative to the root, as before. File tools (`read_file`, edits, writes) keep the error: a file path above the root names a real file the agent must not touch.
-- **Not yet checked on a real model:** compare the "escapes workspace" count on the next core run.
+- **Checked on a real model** (same run): "path escapes workspace" fell from 1.49 to 0.15 per run.
 - **Also:** an `edit_file` with identical `old_string` and `new_string` (51 errors in the same logs, often retried) now says what `new_string` must be and that an already-applied change is done.
 
 ## D54. An edit miss names the line that differs
 
 - **Found by:** `~/.ah/events` for 2026-09-25 (real-model runs): 143 "old_string not found" errors. 110 had a multi-line `old_string`; in 76 of those its first line was in the file. The model started at the right place and misremembered a later line, but the error listed three loosely similar lines and never said where the block went wrong, so the same edit was often retried unchanged.
 - **Chosen:** for a multi-line miss, find the file position where the most leading `old_string` lines match (ignoring whitespace), name the first differing line (what the model wrote, what the file has), and show the real block, numbered, to copy from (at most 40 lines). Single-line misses keep the closest-lines list. The coaching lesson for edit misses matches both forms.
-- **Not yet checked on a real model.**
+- **Checked on a real model** (same run): the new form answered 18 of 47 misses. The miss rate itself did not change (1.15 per run both days), so the message does not yet prevent misses; whether it shortens recovery is not measured.
 
 ## D55. Choices are picked, not typed
 
@@ -327,7 +327,7 @@ Two more robustness features came out of these runs: project facts in the system
 
 - **Found by:** the core run at `246e7e9` on LFM2.5-2.6B. `ts-bugfix-pagination` passed 1 of 5 (4 of 5 at `9700548`). In all four failures the model fixed the off-by-one, then wrote a regression test that also asserted `totalPages` 0 for an empty list (the code returns 1), saw that test fail, and changed the code to match its own test. The hidden grader keeps the original empty-list behavior. The one passing trial had fixed its test instead.
 - **Chosen:** the evidence ledger remembers test files the model wrote or changed in the run. When a check fails and its output names one of them, the tool result gets one line: the failure is in a test written in this session; if an assertion expects behavior the task did not ask for, fix the test, and change code only where the task requires. Said once per file per run.
-- **Not yet checked on a real model:** rerun `ts-bugfix-pagination` 5 times after the current core run.
+- **Rerun:** `ts-bugfix-pagination` 5 trials on the same server: 3/5 at `9700548`, 1/5 at `246e7e9`, 4/5 at `2fbe019` (with this change). Within noise at 5 trials, and that build did not log the note, so cause is not shown; the note is now part of the logged tool result.
 
 ## D58. Compute, don't estimate
 

@@ -1,0 +1,246 @@
+{
+  "model": "llamacpp//Users/acotech/.cache/huggingface/hub/models--DavidAU--LFM2.5-2.6B-Qwen3.8-Turbo-Brilliance-Power-X12-NEO-MAX-GGUF/snapshots/c92f1ec7c6b3864ccd027de064eaa876b2a0e386/LFM2.5-2.6B-Q3.8-TBrilliance-NEO-MAX-Q8_0.gguf",
+  "benchRunId": "bench_2026-09-26T10-27-00_llamacpp_Users_acotech_.cache_huggingface_hub_models--DavidAU--LFM2.5-2.6B-Qwen3",
+  "k": 5,
+  "tasks": [
+    {
+      "taskId": "ts-bugfix-pagination",
+      "name": "Fix pagination off-by-one",
+      "category": "bugfix",
+      "difficulty": 1,
+      "language": "typescript",
+      "n": 5,
+      "passes": 1,
+      "passRate": 0.2,
+      "passAt1": 0.19999999999999996,
+      "passAtK": 1,
+      "passHatK": 0,
+      "wilson": {
+        "low": 0.03622316096978745,
+        "high": 0.6244717358814613
+      },
+      "meanWallMs": 79144.2301998,
+      "p95WallMs": 136510.27242479997,
+      "meanTurns": 12.2,
+      "meanToolErrors": 2.6,
+      "meanTokens": 60542,
+      "decodeTps": 119.9191969095687,
+      "failReasons": {
+        "grader": 4
+      }
+    },
+    {
+      "taskId": "go-feature-stack",
+      "name": "Implement a generic Go stack",
+      "category": "feature",
+      "difficulty": 2,
+      "language": "go",
+      "n": 5,
+      "passes": 0,
+      "passRate": 0,
+      "passAt1": 0,
+      "passAtK": 0,
+      "passHatK": 0,
+      "wilson": {
+        "low": 0,
+        "high": 0.43449149475208104
+      },
+      "meanWallMs": 585273.5628920001,
+      "p95WallMs": 599979.0549168,
+      "meanTurns": 64.4,
+      "meanToolErrors": 21.4,
+      "meanTokens": 843367,
+      "decodeTps": 116.71247517413876,
+      "failReasons": {
+        "timeout": 4,
+        "grader": 1
+      }
+    },
+    {
+      "taskId": "py-bugfix-duration",
+      "name": "Fix a Python duration parser",
+      "category": "bugfix",
+      "difficulty": 2,
+      "language": "python",
+      "n": 5,
+      "passes": 4,
+      "passRate": 0.8,
+      "passAt1": 0.8,
+      "passAtK": 1,
+      "passHatK": 0,
+      "wilson": {
+        "low": 0.3755282641185388,
+        "high": 0.9637768390302125
+      },
+      "meanWallMs": 128002.85050840005,
+      "p95WallMs": 201552.3712500001,
+      "meanTurns": 13.8,
+      "meanToolErrors": 1.2,
+      "meanTokens": 68022.6,
+      "decodeTps": 120.19460740830084,
+      "failReasons": {
+        "grader": 1
+      }
+    },
+    {
+      "taskId": "rust-fix-compile-and-logic",
+      "name": "Fix a Rust crate that does not compile and has a logic bug",
+      "category": "bugfix",
+      "difficulty": 3,
+      "language": "rust",
+      "n": 5,
+      "passes": 0,
+      "passRate": 0,
+      "passAt1": 0,
+      "passAtK": 0,
+      "passHatK": 0,
+      "wilson": {
+        "low": 0,
+        "high": 0.43449149475208104
+      },
+      "meanWallMs": 629299.1852082001,
+      "p95WallMs": 897919.4562082002,
+      "meanTurns": 36.4,
+      "meanToolErrors": 10.2,
+      "meanTokens": 383050.2,
+      "decodeTps": 118.20147036503992,
+      "failReasons": {
+        "timeout": 1,
+        "grader": 4
+      }
+    },
+    {
+      "taskId": "ts-debug-cross-file",
+      "name": "Debug a failing test whose cause is in another module",
+      "category": "debugging",
+      "difficulty": 3,
+      "language": "typescript",
+      "n": 5,
+      "passes": 5,
+      "passRate": 1,
+      "passAt1": 1,
+      "passAtK": 1,
+      "passHatK": 1,
+      "wilson": {
+        "low": 0.5655085052479191,
+        "high": 1
+      },
+      "meanWallMs": 24060.80164179988,
+      "p95WallMs": 30882.022275399417,
+      "meanTurns": 8.2,
+      "meanToolErrors": 1,
+      "meanTokens": 31447.2,
+      "decodeTps": 121.55812538027847,
+      "failReasons": {}
+    },
+    {
+      "taskId": "ts-feature-lru",
+      "name": "Implement an LRU cache from a spec",
+      "category": "feature",
+      "difficulty": 3,
+      "language": "typescript",
+      "n": 5,
+      "passes": 0,
+      "passRate": 0,
+      "passAt1": 0,
+      "passAtK": 0,
+      "passHatK": 0,
+      "wilson": {
+        "low": 0,
+        "high": 0.43449149475208104
+      },
+      "meanWallMs": 867994.7058333997,
+      "p95WallMs": 899979.6321834002,
+      "meanTurns": 43.2,
+      "meanToolErrors": 13,
+      "meanTokens": 869694.6,
+      "decodeTps": 113.97665929931895,
+      "failReasons": {
+        "timeout": 4,
+        "grader": 1
+      }
+    },
+    {
+      "taskId": "ts-multifile-rename",
+      "name": "Rename a function across a codebase",
+      "category": "refactor",
+      "difficulty": 3,
+      "language": "typescript",
+      "n": 5,
+      "passes": 5,
+      "passRate": 1,
+      "passAt1": 1,
+      "passAtK": 1,
+      "passHatK": 1,
+      "wilson": {
+        "low": 0.5655085052479191,
+        "high": 1
+      },
+      "meanWallMs": 63579.763716600464,
+      "p95WallMs": 143987.90899180062,
+      "meanTurns": 11,
+      "meanToolErrors": 1.8,
+      "meanTokens": 61821.2,
+      "decodeTps": 119.9352654013074,
+      "failReasons": {}
+    },
+    {
+      "taskId": "ts-write-tests",
+      "name": "Write tests that catch real bugs",
+      "category": "test-writing",
+      "difficulty": 4,
+      "language": "typescript",
+      "n": 5,
+      "passes": 2,
+      "passRate": 0.4,
+      "passAt1": 0.3999999999999999,
+      "passAtK": 1,
+      "passHatK": 0,
+      "wilson": {
+        "low": 0.1176182311592533,
+        "high": 0.769280067791163
+      },
+      "meanWallMs": 430112.1373497996,
+      "p95WallMs": 599974.5258584,
+      "meanTurns": 32,
+      "meanToolErrors": 9.8,
+      "meanTokens": 314233.6,
+      "decodeTps": 118.51069939573206,
+      "failReasons": {
+        "timeout": 2,
+        "grader": 1
+      }
+    }
+  ],
+  "overall": {
+    "trials": 40,
+    "passes": 17,
+    "passRate": 0.425,
+    "wilson": {
+      "low": 0.28509168524815875,
+      "high": 0.5780519956394001
+    },
+    "meanPassAt1": 0.425,
+    "meanPassAtK": 0.625,
+    "meanPassHatK": 0.25,
+    "solvedAny": 5,
+    "solvedAll": 2,
+    "meanScore": 1,
+    "verdictAgreement": {
+      "agree": 29,
+      "judged": 40
+    },
+    "totalWallMs": 14041291.934419002,
+    "p50WallMs": 189620.6910000001,
+    "p95WallMs": 899951.343033649,
+    "meanTtftMs": 1051.162486499976,
+    "meanPrefillTps": 1828.6452452806177,
+    "meanDecodeTps": 118.62606241671065,
+    "inputTokens": 11616012,
+    "outputTokens": 1544880,
+    "costUsd": 0,
+    "energyJ": null,
+    "recoveredToolCalls": 0,
+    "toolErrorRate": 0.25891341256366723
+  }
+}

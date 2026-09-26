@@ -554,6 +554,7 @@ export class Agent {
     if (out.isError) this.toolErrors++;
     out.changedFiles?.forEach((f) => this.changed.add(f));
     this.ledger.observe({ name: c.name, input: c.input, summary, isError: Boolean(out.isError), denied: Boolean(out.denied), content: out.content, changedFiles: out.changedFiles ?? [], turn: this.turn });
+    const note = this.ledger.ownTestNote({ name: c.name, input: c.input, isError: Boolean(out.isError), content: out.content });
     this.emit({
       type: "tool_end",
       runId: this.runId,
@@ -565,13 +566,12 @@ export class Agent {
       denied: Boolean(out.denied),
       outputChars: out.content.length,
       changedFiles: out.changedFiles ?? [],
-      preview: out.content.slice(0, 4000),
+      preview: (note + out.content).slice(0, 4000), // harness notes first, so the log shows what the model was told
       t: Date.now(),
     });
     const shot = out.images?.at(-1);
     if (shot) this.emit({ type: "tool_image", runId: this.runId, turn: this.turn, id: c.id, name: c.name, mediaType: shot.mediaType, data: shot.data });
-    const note = this.ledger.ownTestNote({ name: c.name, input: c.input, isError: Boolean(out.isError), content: out.content });
-    const blocks: ContentBlock[] = [{ type: "tool_result", toolCallId: c.id, content: out.content + note, isError: out.isError }];
+    const blocks: ContentBlock[] = [{ type: "tool_result", toolCallId: c.id, content: note ? `${out.content}${note}` : out.content, isError: out.isError }];
     // Images (read_file on a png, generate_image) go back to the model as content.
     for (const img of out.images ?? []) blocks.push(img);
     return blocks;

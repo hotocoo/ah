@@ -1,0 +1,9 @@
+bench llamacpp//Users/acotech/.cache/huggingface/hub/models--DavidAU--LFM2.5-2.6B-Qwen3.8-Turbo-Brilliance-Power-X12-NEO-MAX-GGUF/snapshots/c92f1ec7c6b3864ccd027de064eaa876b2a0e386/LFM2.5-2.6B-Q3.8-TBrilliance-NEO-MAX-Q8_0.gguf · 1 tasks × 5 trials · {} · /Users/acotech/workspace/ah-bench-head/examples/bench/ab-pag/ah
+  FAIL ts-bugfix-pagination #1 220.0s · 19 turns · 21 tools (7 err) · grader
+  PASS ts-bugfix-pagination #2 67.6s · 15 turns · 17 tools (4 err)
+  PASS ts-bugfix-pagination #3 36.2s · 9 turns · 11 tools (1 err)
+  PASS ts-bugfix-pagination #4 29.9s · 9 turns · 11 tools (1 err)
+  PASS ts-bugfix-pagination #5 75.5s · 13 turns · 15 tools (2 err)
+
+result 4/5 trials · pass@1 80% · pass^5 0% · 1/1 tasks solved
+report: /Users/acotech/workspace/ah-bench-head/examples/bench/ab-pag/ah/report.md

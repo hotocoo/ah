@@ -1,0 +1,44 @@
+bench llamacpp//Users/acotech/.cache/huggingface/hub/models--DavidAU--LFM2.5-2.6B-Qwen3.8-Turbo-Brilliance-Power-X12-NEO-MAX-GGUF/snapshots/c92f1ec7c6b3864ccd027de064eaa876b2a0e386/LFM2.5-2.6B-Q3.8-TBrilliance-NEO-MAX-Q8_0.gguf · 8 tasks × 5 trials · {} · /Users/acotech/workspace/ah-bench-246e7e9/examples/bench/lfm-t5-246e7e9/ah
+  FAIL ts-bugfix-pagination #1 40.4s · 10 turns · 12 tools (2 err) · grader
+  PASS ts-bugfix-pagination #2 54.2s · 10 turns · 11 tools (2 err)
+  FAIL ts-bugfix-pagination #3 45.4s · 8 turns · 9 tools (2 err) · grader
+  FAIL ts-bugfix-pagination #4 113.4s · 14 turns · 15 tools (3 err) · grader
+  FAIL ts-bugfix-pagination #5 142.3s · 19 turns · 20 tools (4 err) · grader
+  FAIL go-feature-stack #1 600.0s · 63 turns · 62 tools (23 err) · timeout
+  FAIL go-feature-stack #2 600.0s · 100 turns · 102 tools (28 err) · timeout
+  FAIL go-feature-stack #3 600.0s · 39 turns · 39 tools (14 err) · timeout
+  FAIL go-feature-stack #4 600.0s · 72 turns · 71 tools (27 err) · timeout
+  FAIL go-feature-stack #5 526.5s · 48 turns · 52 tools (15 err) · grader
+  PASS py-bugfix-duration #1 169.7s · 15 turns · 15 tools (1 err)
+  PASS py-bugfix-duration #2 91.6s · 11 turns · 10 tools (1 err)
+  PASS py-bugfix-duration #3 55.6s · 9 turns · 8 tools (1 err)
+  FAIL py-bugfix-duration #4 113.6s · 16 turns · 15 tools (2 err) · grader
+  PASS py-bugfix-duration #5 209.5s · 18 turns · 17 tools (1 err)
+  FAIL rust-fix-compile-and-logic #1 900.0s · 45 turns · 44 tools (15 err) · timeout
+  FAIL rust-fix-compile-and-logic #2 246.5s · 22 turns · 22 tools (5 err) · grader
+  FAIL rust-fix-compile-and-logic #3 230.6s · 20 turns · 20 tools (4 err) · grader
+  FAIL rust-fix-compile-and-logic #4 879.7s · 54 turns · 52 tools (14 err) · grader
+  FAIL rust-fix-compile-and-logic #5 889.7s · 41 turns · 38 tools (13 err) · grader
+  PASS ts-debug-cross-file #1 19.2s · 7 turns · 7 tools (1 err)
+  PASS ts-debug-cross-file #2 19.1s · 6 turns · 7 tools (1 err)
+  PASS ts-debug-cross-file #3 26.7s · 9 turns · 11 tools (1 err)
+  PASS ts-debug-cross-file #4 23.4s · 9 turns · 10 tools (1 err)
+  PASS ts-debug-cross-file #5 31.9s · 10 turns · 11 tools (1 err)
+  FAIL ts-feature-lru #1 899.9s · 24 turns · 24 tools (7 err) · timeout
+  FAIL ts-feature-lru #2 900.0s · 60 turns · 59 tools (19 err) · timeout
+  FAIL ts-feature-lru #3 740.1s · 73 turns · 77 tools (16 err) · grader
+  FAIL ts-feature-lru #4 899.9s · 32 turns · 31 tools (14 err) · timeout
+  FAIL ts-feature-lru #5 900.0s · 27 turns · 26 tools (9 err) · timeout
+  PASS ts-multifile-rename #1 167.9s · 22 turns · 37 tools (7 err)
+  PASS ts-multifile-rename #2 48.2s · 9 turns · 21 tools (1 err)
+  PASS ts-multifile-rename #3 32.1s · 9 turns · 18 tools (1 err)
+  PASS ts-multifile-rename #4 36.7s · 8 turns · 22 tools
+  PASS ts-multifile-rename #5 33.0s · 7 turns · 18 tools
+  PASS ts-write-tests #1 390.6s · 29 turns · 32 tools (10 err)
+  FAIL ts-write-tests #2 600.0s · 37 turns · 40 tools (12 err) · timeout
+  FAIL ts-write-tests #3 600.0s · 44 turns · 44 tools (13 err) · timeout
+  FAIL ts-write-tests #4 492.7s · 42 turns · 40 tools (12 err) · grader
+  PASS ts-write-tests #5 67.3s · 8 turns · 9 tools (2 err)
+
+result 17/40 trials · pass@1 43% · pass^5 25% · 5/8 tasks solved
+report: /Users/acotech/workspace/ah-bench-246e7e9/examples/bench/lfm-t5-246e7e9/ah/report.md
