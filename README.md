@@ -184,6 +184,8 @@ Five trials per task (40 each), ah at `9700548`:
 
 ah beats Hermes significantly (non-overlapping intervals) and leads dsh (intervals overlap by 3 points, so that lead is not yet significant). Earlier three-trial runs:
 
+Later build, same model and suite: ah at `246e7e9` (2026-09-26) passed **17/40** ([results](examples/bench/2026-09-26-lfm-t5/)). No task difference is significant at 5 trials, but the lead over dsh is not supported by that number. The current build has not been run on the full suite yet.
+
 | harness | trials passed (95% CI) | tasks solved ≥1 | prompt tokens |
 |---|---|---|---|
 | ah `8cf94ee` | 14/24 (39%–76%) | 5/8 | 8.12M |

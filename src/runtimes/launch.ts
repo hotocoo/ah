@@ -98,6 +98,9 @@ export async function startLocalServer(opts: { bin?: string; files?: LocalModelF
   const proc = Bun.spawn([bin, "--host", "127.0.0.1", "--port", String(port), "--jinja", "--models-preset", ini, "--models-max", "1"], { stdout: "ignore", stderr: "pipe" });
   const baseURL = `http://127.0.0.1:${port}`;
   managed = { proc, port, baseURL };
+  // `kill <pid>` or quitting from Activity Monitor sends SIGTERM, whose default exit skips the
+  // exit hook: stop the router first so a loaded model never keeps running unseen.
+  process.once("SIGTERM", () => (managed?.proc.kill(), process.exit(143)));
   const deadline = Date.now() + (opts.timeoutMs ?? 30_000);
   while (Date.now() < deadline) {
     if (proc.exitCode !== null) {

@@ -566,7 +566,7 @@ export class Agent {
       denied: Boolean(out.denied),
       outputChars: out.content.length,
       changedFiles: out.changedFiles ?? [],
-      preview: (note + out.content).slice(0, 4000), // harness notes first, so the log shows what the model was told
+      preview: (out.content + note).slice(0, 4000), // what the model was told, harness notes included
       t: Date.now(),
     });
     const shot = out.images?.at(-1);

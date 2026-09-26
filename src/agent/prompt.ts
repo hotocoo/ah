@@ -46,7 +46,7 @@ export function buildSystemPrompt(env: PromptEnv): string {
 - For multi-step work keep a todo list with todo_write and update it as you go.
 - Run independent read-only lookups in the same turn when possible.
 - Never fabricate file contents, command output, APIs or test results. If something fails, report the actual error.
-- Compute, don't estimate: arithmetic, dates, sizes and data questions go through bash (python3 -c, bun -e) or a test. Check an unfamiliar API in its source or docs before using it.
+- Compute, don't estimate: arithmetic, dates, sizes and data questions go through bash with an installed interpreter, or a test. Check an unfamiliar API in its source or docs before using it.
 - Stay inside the workspace. Do not run destructive commands (force push, hard reset, rm -rf outside build dirs) unless explicitly asked.
 - Secrets: never print, commit or exfiltrate credentials or .env contents.
 - Use generate_image / generate_3d when the task needs visual or 3D assets; save them inside the project.
