@@ -292,6 +292,6 @@ Two more robustness features came out of these runs: project facts in the system
 
 ## D52. A repeat read of unchanged lines returns a pointer
 
-- **Found by:** small-model traces re-read the same file range many times in long runs; each copy costs its full size in context until compaction and adds nothing.
+- **Found by:** event logs in `~/.ah/events` (2026-09-23 to 26, bench and chat runs): 217 of 2,330 `read_file` calls repeated an earlier call with the same arguments in the same run, with no edit, write, `bash` or compaction between them (102 of 336 runs). Each copy costs its full size in context and adds nothing.
 - **Chosen:** `read_file` keeps a hash of each result by path and range. When the same range reads back identical, the result is one line saying it is unchanged since the last read and to act on it. Any change to the file, or another range, returns content as before. The cache is cleared whenever history is rewritten (both compaction strategies) and when an agent is created, so a pointer never refers to a result the model no longer has.
 - **Rejected:** caching across a compaction (the earlier result may be elided or summarised away); per-file instead of per-range keys (a model paging through a file would get pointers for new pages).
