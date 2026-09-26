@@ -7,7 +7,8 @@ import { runtimeBinaries } from "../runtimes/discover.ts";
 import { sampleHardware } from "../runtimes/hardware.ts";
 import { bold, cyan, dim, green, red, terminalRenderer, yellow } from "./render.ts";
 import type { ApprovalFn } from "../tools/types.ts";
-import { COMMAND_HELP, runCommand, suggestNext } from "../agent/commands.ts";
+import { COMMAND_HELP, COMMANDS, runCommand, suggestNext } from "../agent/commands.ts";
+import { findFiles } from "../server/server.ts";
 
 export const VERSION = "0.1.0";
 
@@ -141,7 +142,7 @@ async function cmdRun(argv: string[], interactive: boolean): Promise<number> {
     const r = await s.agent.run(task);
     code = r.outcome === "completed" ? 0 : 1;
   } else {
-    const rl = createInterface({ input: process.stdin, output: process.stderr });
+    const rl = createInterface({ input: process.stdin, output: process.stderr, completer: (line: string) => complete(line, env, root) });
     for (;;) {
       const line = (await rl.question(bold("\n› "))).trim();
       if (!line) continue;
@@ -156,6 +157,17 @@ async function cmdRun(argv: string[], interactive: boolean): Promise<number> {
   }
   await env.telemetry.flush();
   return code;
+}
+
+// Tab completes commands and their arguments from what ah can see: nothing to memorise.
+export function complete(line: string, env: Pick<Environment, "registry">, root: string): [string[], string] {
+  if (/^\/\w*$/.test(line)) return [[...COMMANDS.map((c) => c.name), "/exit"].filter((n) => n.startsWith(line)), line];
+  const arg = /^(\/\w+) (\S*)$/.exec(line);
+  if (!arg) return [[], line];
+  const [, cmd, q] = arg as unknown as [string, string, string];
+  const models = () => [...env.registry.runtimes].flatMap(([key, r]) => r.models.map((m) => `${key}/${m}`));
+  const options = cmd === "/advisor" ? ["off", ...models()] : cmd === "/loop" ? ["30s", "5m", "1h", "3x"] : cmd === "/graph" ? findFiles(root, q) : [];
+  return [options.filter((o) => o.startsWith(q)), q]; // readline inserts hit.slice(q.length)
 }
 
 const gb = (b?: number) => (b === undefined ? "-" : `${(b / 1024 ** 3).toFixed(1)} GB`);

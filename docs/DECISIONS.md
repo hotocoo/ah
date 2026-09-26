@@ -314,4 +314,4 @@ Two more robustness features came out of these runs: project facts in the system
 
 - **Asked for:** the user should not have to remember model refs or argument forms.
 - **Chosen:** the console's model field is a `<select>` of the models ah discovered (local runtimes first, file-path ids shown by file name, full ref on hover); a configured model that is not found right now stays selectable and says "not found now". After `/advisor `, `/loop ` or `/graph `, the `/` menu lists the argument's real options: discovered models and `off`; intervals and a run count; workspace files. Picking inserts the full value. `/goal` and `/verify` take free text by nature. In Settings, the model refs (`defaultModel`, `advisorModel`, `model3d`, `imageModel`) are the same kind of picker, filtered to chat or image models.
-- **Limits:** the line-based `ah chat` REPL has no pickers.
+- **Terminal:** `ah chat` completes the same with Tab: commands, discovered local models and `off` after `/advisor`, intervals after `/loop`, files after `/graph` (prefix match, as readline inserts the rest).

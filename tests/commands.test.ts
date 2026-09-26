@@ -164,3 +164,14 @@ describe("command help and suggestions", () => {
     expect(suggestNext(run({ outcome: "aborted", verdict: "failed" }))).toBeNull();
   });
 });
+
+test("ah chat Tab completion offers commands and their real arguments", async () => {
+  const { complete } = await import("../src/cli/main.ts");
+  const env = { registry: { runtimes: new Map([["llamacpp", { models: ["qwen.gguf"] }]]) } } as never;
+  expect(complete("/adv", env, ".")[0]).toEqual(["/advisor"]);
+  expect(complete("/advisor ", env, ".")[0]).toEqual(["off", "llamacpp/qwen.gguf"]);
+  expect(complete("/advisor ll", env, ".")).toEqual([["llamacpp/qwen.gguf"], "ll"]);
+  expect(complete("/loop 5", env, ".")[0]).toEqual(["5m"]);
+  expect(complete("/graph src/tools/fs", env, process.cwd())[0]).toContain("src/tools/fs.ts");
+  expect(complete("fix the bug", env, ".")[0]).toEqual([]);
+});
