@@ -12,7 +12,7 @@
 - Desktop control verified live on macOS (screenshot, cursor, move, scroll through the tool; approval flow in the web console with a scripted model). The Linux xdotool backend is implemented but not verified on a real X11 session. It needs the Screen Recording and Accessibility permissions for the terminal on macOS.
 - MCP client tested against fake stdio and HTTP servers; not yet against a large third-party server catalog.
 - Evidence-loop check detection is heuristic: the detected test command, or a shell segment that runs a toolchain program (heredocs, quotes and text-only programs ignored, D44). Lessons record what was done, not why.
-- Head-to-head measured only against Hermes Agent and dsh (installed here). On LFM2.5-2.6B at 5 trials, ah is significantly ahead of Hermes (24/40 vs 10/40), not yet of dsh (13/40). A later build (`246e7e9`) passed 17/40 on the same suite (not significant against 24/40; `examples/bench/2026-09-26-lfm-t5`). Long horizon on Qwen3.8-27B was 2 trials on one task (ah 65/122 checks, Hermes 7/122), and no harness finished a long-horizon task within its limit.
+- Head-to-head measured only against Hermes Agent and dsh (installed here). On LFM2.5-2.6B at 5 trials, ah is significantly ahead of Hermes (24/40 vs 10/40), not yet of dsh (13/40). A later build (`246e7e9`) passed 17/40 on the same suite (not significant against 24/40; `examples/bench/2026-09-26-lfm-t5`), and `a906755` passed 21/40 (`examples/bench/2026-09-27-lfm-t5-a906755`). Long horizon on Qwen3.8-27B was 2 trials on one task (ah 65/122 checks, Hermes 7/122), and no harness finished a long-horizon task within its limit.
 - `bash` reports the files it wrote only in git workspaces (D44).
 
 ## Done since the last roadmap (2026-09-25/26)
