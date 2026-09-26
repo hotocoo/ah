@@ -26,16 +26,16 @@
         <nav aria-label="Sections">
           <div class="tabs" role="tablist" aria-orientation="vertical">
             <span class="tab-ink" aria-hidden="true"></span>
-            <button role="tab" id="t-chat" data-tab="chat" aria-controls="tab-chat" aria-selected="true"><span class="lbl">Console</span></button>
-            <button role="tab" id="t-overview" data-tab="overview" aria-controls="tab-overview" aria-selected="false" tabindex="-1"><span class="lbl">Telemetry</span></button>
-            <button role="tab" id="t-runs" data-tab="runs" aria-controls="tab-runs" aria-selected="false" tabindex="-1"><span class="lbl">Runs</span></button>
-            <button role="tab" id="t-bench" data-tab="bench" aria-controls="tab-bench" aria-selected="false" tabindex="-1"><span class="lbl">Benchmarks</span></button>
-            <button role="tab" id="t-models" data-tab="models" aria-controls="tab-models" aria-selected="false" tabindex="-1"><span class="lbl">Models</span></button>
-            <button role="tab" id="t-media" data-tab="media" aria-controls="tab-media" aria-selected="false" tabindex="-1"><span class="lbl">Studio</span></button>
-            <button role="tab" id="t-memory" data-tab="memory" aria-controls="tab-memory" aria-selected="false" tabindex="-1"><span class="lbl">Memory</span></button>
-            <button role="tab" id="t-ext" data-tab="ext" aria-controls="tab-ext" aria-selected="false" tabindex="-1"><span class="lbl">Extensions</span></button>
-            <button role="tab" id="t-system" data-tab="system" aria-controls="tab-system" aria-selected="false" tabindex="-1"><span class="lbl">System</span></button>
-            <button role="tab" id="t-settings" data-tab="settings" aria-controls="tab-settings" aria-selected="false" tabindex="-1"><span class="lbl">Settings</span></button>
+            <button role="tab" id="t-chat" data-tab="chat" title="Give the agent a task and watch it work" aria-controls="tab-chat" aria-selected="true"><span class="lbl">Console</span></button>
+            <button role="tab" id="t-overview" data-tab="overview" title="Speed, tokens and error rates across all runs" aria-controls="tab-overview" aria-selected="false" tabindex="-1"><span class="lbl">Telemetry</span></button>
+            <button role="tab" id="t-runs" data-tab="runs" title="Every past task with its full step-by-step trace" aria-controls="tab-runs" aria-selected="false" tabindex="-1"><span class="lbl">Runs</span></button>
+            <button role="tab" id="t-bench" data-tab="bench" title="Coding benchmarks with hidden graders, to compare models and harnesses" aria-controls="tab-bench" aria-selected="false" tabindex="-1"><span class="lbl">Benchmarks</span></button>
+            <button role="tab" id="t-models" data-tab="models" title="Start a local model or add a provider key; every model ah can use" aria-controls="tab-models" aria-selected="false" tabindex="-1"><span class="lbl">Models</span></button>
+            <button role="tab" id="t-media" data-tab="media" title="Generate images and 3D models" aria-controls="tab-media" aria-selected="false" tabindex="-1"><span class="lbl">Studio</span></button>
+            <button role="tab" id="t-memory" data-tab="memory" title="Lessons and notes the agent keeps between sessions" aria-controls="tab-memory" aria-selected="false" tabindex="-1"><span class="lbl">Memory</span></button>
+            <button role="tab" id="t-ext" data-tab="ext" title="MCP servers, skills and plugins that add tools" aria-controls="tab-ext" aria-selected="false" tabindex="-1"><span class="lbl">Extensions</span></button>
+            <button role="tab" id="t-system" data-tab="system" title="Model servers found on this machine, and its GPU and memory" aria-controls="tab-system" aria-selected="false" tabindex="-1"><span class="lbl">System</span></button>
+            <button role="tab" id="t-settings" data-tab="settings" title="Defaults for new sessions, saved to ~/.ah/config.json" aria-controls="tab-settings" aria-selected="false" tabindex="-1"><span class="lbl">Settings</span></button>
           </div>
         </nav>
         <section class="sessions" aria-labelledby="h-sessions">
@@ -64,7 +64,7 @@
                   <select id="chat-preset"><option value="">no preset</option></select>
                 </label>
                 <button id="chat-diff" class="ghost" type="button" title="Uncommitted changes in this workspace">Changes</button>
-                <button id="chat-new" class="ghost" type="button">New session</button>
+                <button id="chat-new" class="ghost" type="button" title="Start over with an empty conversation; this one stays in Sessions">New session</button>
               </header>
               <div id="chat-log" class="chat-log" aria-live="polite"></div>
               <div class="dock">
@@ -77,9 +77,9 @@
                     <label class="pick" title="What the agent may do without asking">
                       <span class="sr">Permissions</span>
                       <select id="chat-mode">
-                        <option value="ask">Ask before changes</option>
-                        <option value="auto">Full access</option>
-                        <option value="read-only">Read only</option>
+                        <option value="ask" title="The agent asks you before it edits a file or runs a command">Ask before changes</option>
+                        <option value="auto" title="The agent edits and runs commands in this workspace on its own; it still asks for dangerous commands and anything outside the workspace">Full access</option>
+                        <option value="read-only" title="The agent can read and search but never changes anything">Read only</option>
                       </select>
                     </label>
                     <label class="pick model-pick" title="Any usable model: local runtimes and providers with a key (Models tab)">
@@ -90,11 +90,11 @@
                       <summary title="Reasoning effort, sampling and output cap for this session">Tune</summary>
                       <div class="tune-panel">
                         <div id="g-template" class="tune-template"></div>
-                        <label id="g-reasoning-row">Reasoning effort (API)<select id="g-reasoning"><option value="">default</option><option>off</option><option>low</option><option>medium</option><option>high</option><option>max</option></select></label>
-                        <label>Temperature<input id="g-temperature" type="number" min="0" max="2" step="0.05" placeholder="model card" /></label>
-                        <label>Top p<input id="g-topP" type="number" min="0" max="1" step="0.01" placeholder="model card" /></label>
-                        <label>Top k<input id="g-topK" type="number" min="1" step="1" placeholder="model card" /></label>
-                        <label>Max output tokens<input id="g-maxTokens" type="number" min="256" step="256" placeholder="model limit" /></label>
+                        <label id="g-reasoning-row" title="How long the model thinks before answering. Higher is slower and often more accurate">Reasoning effort (API)<select id="g-reasoning"><option value="">default</option><option>off</option><option>low</option><option>medium</option><option>high</option><option>max</option></select></label>
+                        <label title="Randomness. Low (0 to 0.3) keeps code edits consistent; higher gives more varied ideas">Temperature<input id="g-temperature" type="number" min="0" max="2" step="0.05" placeholder="model card" /></label>
+                        <label title="Only sample from the most likely words whose chances add up to this share. Leave blank unless the model card says otherwise">Top p<input id="g-topP" type="number" min="0" max="1" step="0.01" placeholder="model card" /></label>
+                        <label title="Only sample from this many most likely words. Leave blank unless the model card says otherwise">Top k<input id="g-topK" type="number" min="1" step="1" placeholder="model card" /></label>
+                        <label title="Longest reply per model call. Raise it if replies get cut off">Max output tokens<input id="g-maxTokens" type="number" min="256" step="256" placeholder="model limit" /></label>
                         <p class="help" id="g-note">Blank uses the model's own default. Applies from the next message.</p>
                       </div>
                     </details>
