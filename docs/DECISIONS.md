@@ -309,3 +309,9 @@ Two more robustness features came out of these runs: project facts in the system
 - **Found by:** `~/.ah/events` for 2026-09-25 (real-model runs): 143 "old_string not found" errors. 110 had a multi-line `old_string`; in 76 of those its first line was in the file. The model started at the right place and misremembered a later line, but the error listed three loosely similar lines and never said where the block went wrong, so the same edit was often retried unchanged.
 - **Chosen:** for a multi-line miss, find the file position where the most leading `old_string` lines match (ignoring whitespace), name the first differing line (what the model wrote, what the file has), and show the real block, numbered, to copy from (at most 40 lines). Single-line misses keep the closest-lines list. The coaching lesson for edit misses matches both forms.
 - **Not yet checked on a real model.**
+
+## D55. Choices are picked, not typed
+
+- **Asked for:** the user should not have to remember model refs or argument forms.
+- **Chosen:** the console's model field is a `<select>` of the models ah discovered (local runtimes first, file-path ids shown by file name, full ref on hover); a configured model that is not found right now stays selectable and says "not found now". After `/advisor `, `/loop ` or `/graph `, the `/` menu lists the argument's real options: discovered models and `off`; intervals and a run count; workspace files. Picking inserts the full value. `/goal` and `/verify` take free text by nature.
+- **Limits:** the line-based `ah chat` REPL has no pickers.

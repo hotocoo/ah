@@ -674,7 +674,8 @@ function closeMention() {
 function renderMention() {
   const ul = $("#mention-list");
   // Commands carry a "use when" line so a new user learns when to reach for each one.
-  const label = (p) => (typeof p === "string" ? esc(p) : `<b>${esc(p.usage)}</b><small>use when ${esc(p.when)}</small>`);
+  const label = (p) =>
+    typeof p === "string" ? esc(p) : p.hint !== undefined ? `<b>${esc(p.label ?? p.name)}</b><small>${esc(p.hint)}</small>` : `<b>${esc(p.usage)}</b><small>use when ${esc(p.when)}</small>`;
   ul.innerHTML = mention.items.map((p, i) => `<li role="option" id="mention-${i}" data-i="${i}" aria-selected="${i === mention.sel}">${label(p)}</li>`).join("");
   ul.hidden = !mention.items.length;
   if (mention.items.length) $("#chat-input").setAttribute("aria-activedescendant", `mention-${mention.sel}`);
@@ -692,6 +693,17 @@ async function updateMention() {
     mention.sel = 0;
     return renderMention();
   }
+  // "/command <arg>": offer the argument's real options so nothing has to be remembered.
+  const arg = /^(\/\w+) (\S*)$/.exec(before);
+  if (arg) {
+    const seq = ++mention.seq;
+    const items = (await commandArgs(arg[1], arg[2])).filter((o) => o.name.toLowerCase().includes(arg[2].toLowerCase()));
+    if (seq !== mention.seq) return;
+    mention.start = arg[1].length + 1;
+    mention.items = items.slice(0, 50);
+    mention.sel = 0;
+    return renderMention();
+  }
   const m = /(?:^|\s)@([\w./-]*)$/.exec(before);
   if (!m) return closeMention();
   mention.start = ta.selectionStart - m[1].length;
@@ -702,6 +714,24 @@ async function updateMention() {
   mention.sel = 0;
   renderMention();
 }
+// Options for a command's first argument, from what ah can see right now.
+async function commandArgs(cmd, q) {
+  if (cmd === "/advisor")
+    return [
+      { name: "off", hint: "stop consulting an advisor" },
+      ...[...modelInfo.values()].sort((a, b) => Number(b.local) - Number(a.local)).map((m) => ({ name: `${m.provider}/${m.id}`, label: shortName(m), hint: [m.local ? "local" : m.provider, m.contextWindow ? `${compact(m.contextWindow)} ctx` : "", m.reasoning ? "reasoning" : ""].filter(Boolean).join(" · ") })),
+    ];
+  if (cmd === "/loop")
+    return [
+      { name: "30s", hint: "repeat every 30 seconds" },
+      { name: "5m", hint: "repeat every 5 minutes" },
+      { name: "1h", hint: "repeat every hour" },
+      { name: "3x", hint: "run 3 times back to back" },
+    ];
+  if (cmd === "/graph") return (await api(`/api/files?q=${encodeURIComponent(q)}`, undefined, true).catch(() => [])).map((p) => ({ name: p, hint: "outline this file" }));
+  return [];
+}
+
 function pickMention(i) {
   const ta = $("#chat-input");
   const item = mention.items[i];
@@ -754,7 +784,7 @@ $("#chat-model").addEventListener("change", () => (loadTune(), restart()));
 $("#chat-preset").addEventListener("change", async () => {
   const presets = await api("/api/presets", undefined, true).catch(() => []);
   const p = presets.find((x) => x.name === $("#chat-preset").value);
-  if (p?.model) $("#chat-model").value = p.model;
+  if (p?.model) setModel(p.model);
   restart();
 });
 
@@ -812,6 +842,17 @@ $("#tune").addEventListener("change", () => {
   $("#tune summary").textContent = generation() ? "Tune •" : "Tune";
 });
 
+// Local model ids are often file paths; the file name is what a person recognises.
+const shortName = (m) => (m.id.includes("/") && m.id.startsWith("/") ? m.id.split("/").pop().replace(/\.gguf$/i, "") : m.id);
+
+// A configured model not in the discovered list (server down, typo in config) stays
+// selectable and says so, instead of silently falling back to auto.
+function setModel(ref) {
+  const sel = $("#chat-model");
+  if (ref && ![...sel.options].some((o) => o.value === ref)) sel.add(new Option(`${ref} · not found now`, ref));
+  sel.value = ref ?? "";
+}
+
 // ---------- loader ----------
 let filled = false;
 const modelInfo = new Map();
@@ -820,11 +861,15 @@ export async function loadConsole() {
   const [models, doc] = await Promise.all([api("/api/models?available=1&kind=chat"), api("/api/doctor")]);
   modelInfo.clear();
   for (const m of models) modelInfo.set(`${m.provider}/${m.id}`, m);
-  $("#chat-models").innerHTML = models
-    .sort((a, b) => Number(b.local) - Number(a.local))
-    .map((m) => `<option value="${esc(`${m.provider}/${m.id}`)}">${esc([m.local ? "local" : m.provider, m.contextWindow ? `${compact(m.contextWindow)} ctx` : "", m.reasoning ? "reasoning" : ""].filter(Boolean).join(" · "))}</option>`)
-    .join("");
-  if (!filled) $("#chat-model").value = doc.defaultModel ?? "";
+  // A picker, not free text: every choice here is a model ah found and can call.
+  const current = filled ? $("#chat-model").value : doc.defaultModel ?? "";
+  $("#chat-model").innerHTML =
+    `<option value="">auto: best local model</option>` +
+    models
+      .sort((a, b) => Number(b.local) - Number(a.local))
+      .map((m) => `<option value="${esc(`${m.provider}/${m.id}`)}" title="${esc(`${m.provider}/${m.id}`)}">${esc(shortName(m))} · ${esc([m.local ? "local" : m.provider, m.contextWindow ? `${compact(m.contextWindow)} ctx` : "", m.reasoning ? "reasoning" : ""].filter(Boolean).join(" · "))}</option>`)
+      .join("");
+  setModel(current);
   if (!filled && doc.permissionMode) $("#chat-mode").value = doc.permissionMode;
   loadTune();
   const presets = await api("/api/presets", undefined, true).catch(() => []);
