@@ -289,3 +289,9 @@ Two more robustness features came out of these runs: project facts in the system
 - **Found by:** roadmap item 7. The post-write check parsed only JS/TS in-process, so a broken Python, Go, shell or JSON edit surfaced turns later, in a test run or at grading.
 - **Chosen:** JSON is parsed in-process (tsconfig, jsconfig, `.vscode` and devcontainer files skipped: they allow comments). Python (`ast.parse`), Go (`gofmt -e`), Ruby (`ruby -c`), PHP (`php -l`) and shell (`bash -n`) get the file text on stdin from their own parser, only when the binary is installed, with a 5 s cap (a timeout reports nothing). These are parses, not builds: milliseconds, no writes (`ast.parse`, not `py_compile`, so no `__pycache__`). The warning text is unchanged, so the evidence ledger counts it as a failed action as before.
 - **Rejected:** `cargo check`, `go vet`, `tsc` after every write: seconds to minutes per edit, and type errors mid-refactor are expected. Those stay with `run_tests` and the completion gate.
+
+## D52. A repeat read of unchanged lines returns a pointer
+
+- **Found by:** small-model traces re-read the same file range many times in long runs; each copy costs its full size in context until compaction and adds nothing.
+- **Chosen:** `read_file` keeps a hash of each result by path and range. When the same range reads back identical, the result is one line saying it is unchanged since the last read and to act on it. Any change to the file, or another range, returns content as before. The cache is cleared whenever history is rewritten (both compaction strategies) and when an agent is created, so a pointer never refers to a result the model no longer has.
+- **Rejected:** caching across a compaction (the earlier result may be elided or summarised away); per-file instead of per-range keys (a model paging through a file would get pointers for new pages).

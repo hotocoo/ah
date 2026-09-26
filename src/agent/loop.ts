@@ -91,6 +91,7 @@ export class Agent {
   constructor(private o: AgentOptions) {
     this.runId = o.runId ?? newRunId();
     this.sessionId = this.runId.replace(/^run_/, "ses_");
+    o.toolContext.readCache?.clear(); // a shared context may hold reads this history never saw
   }
 
   private runCount = 0;
@@ -627,6 +628,7 @@ export class Agent {
     const afterElide = estimateTokens(elided, this.o.system);
     if (!force && afterElide <= budget * 0.9) {
       this.messages = stripThinking(elided);
+      this.o.toolContext.readCache?.clear();
       this.emit({ type: "compaction", runId: this.runId, turn: this.turn, beforeTokens: before, afterTokens: afterElide, strategy: "elide", t: Date.now() });
       return;
     }
@@ -654,6 +656,7 @@ export class Agent {
         this.cost = addCost(this.cost, costOf(ev.usage, this.o.pricing));
       }
     }
+    this.o.toolContext.readCache?.clear();
     this.messages = stripThinking([
       // The task verbatim, harness-observed facts, then the model's own summary (D30).
       { role: "user", content: [{ type: "text", text: `[Earlier conversation compacted]\n<task>\n${this.task}\n</task>\n\n<evidence source="harness">\n${this.ledger.snapshot()}\n</evidence>\n\n<notes source="model">\n${summary}\n</notes>` }] },

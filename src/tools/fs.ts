@@ -135,7 +135,14 @@ export const readFileTool: Tool = {
     const slice = lines.slice(offset - 1, offset - 1 + limit);
     const body = numbered(slice, offset);
     const more = offset - 1 + slice.length < lines.length ? `\n[showing lines ${offset}-${offset + slice.length - 1} of ${lines.length}]` : "";
-    return { content: truncate(body || "[empty file]", MAX_READ_CHARS) + more };
+    const content = truncate(body || "[empty file]", MAX_READ_CHARS) + more;
+    // A repeat read of unchanged content costs context and teaches nothing new.
+    const key = `${abs}:${offset}:${limit}`;
+    const hash = Bun.hash(content).toString(36);
+    ctx.readCache ??= new Map();
+    if (ctx.readCache.get(key) === hash) return { content: `${input.path} is unchanged since your last read_file of these lines; that result above is current. Do not read it again: act on it.` };
+    ctx.readCache.set(key, hash);
+    return { content };
   },
 };
 

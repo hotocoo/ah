@@ -404,3 +404,15 @@ describe("python test command", () => {
     rmSync(d, { recursive: true, force: true });
   });
 });
+
+test("read_file answers a repeat read of unchanged lines with a pointer, not the content", async () => {
+  const first = await run("read_file", { path: "src/a.ts" });
+  expect(first.content).toContain("return a - b");
+  const again = await run("read_file", { path: "src/a.ts" });
+  expect(again.content).toContain("unchanged since your last read_file");
+  expect((await run("read_file", { path: "src/a.ts", offset: 2 })).content).toContain("return a - b"); // other range
+  writeFileSync(join(root, "src", "a.ts"), "export const x = 1;\n");
+  expect((await run("read_file", { path: "src/a.ts" })).content).toContain("export const x");
+  ctx.readCache?.clear(); // what compaction does
+  expect((await run("read_file", { path: "src/a.ts" })).content).toContain("export const x");
+});
