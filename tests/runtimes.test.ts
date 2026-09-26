@@ -77,15 +77,20 @@ describe("discovery helpers", () => {
     const ollama = fake({ "/api/version": { version: "9.9" }, "/api/tags": { models: [{ name: "m1" }] }, "/v1/models": { data: [{ id: "m1" }] } });
     const llama = fake({ "/props": { default_generation_settings: { n_ctx: 8192 }, build_info: "b1", chat_template: "{{ tools }}" }, "/v1/models": { data: [{ id: "g" }] } });
     const generic = fake({ "/v1/models": { data: [{ id: "x" }] } });
+    const router = fake({ "/props": { default_generation_settings: { n_ctx: 0 }, build_info: "b1" }, "/v1/models": { data: [{ id: "r", status: { value: "unloaded" } }] } });
     const comfy = fake({ "/system_stats": { system: { comfyui_version: "1.0" }, devices: [] }, "/models/checkpoints": ["sd.safetensors"] });
     try {
       expect(await fingerprint(`http://127.0.0.1:${ollama.port}`)).toMatchObject({ kind: "ollama", version: "9.9", models: ["m1"] });
       expect(await fingerprint(`http://127.0.0.1:${llama.port}/v1`)).toMatchObject({ kind: "llamacpp", meta: { nCtx: 8192, hasToolTemplate: true } });
+      const r = await fingerprint(`http://127.0.0.1:${router.port}`);
+      expect(r).toMatchObject({ kind: "llamacpp", models: ["r"], meta: { router: true } });
+      expect(r!.meta.nCtx).toBeUndefined(); // an unloaded router's n_ctx 0 says nothing
+      expect(r!.meta.hasToolTemplate).toBeUndefined();
       expect(await fingerprint(`http://127.0.0.1:${generic.port}`)).toMatchObject({ kind: "openai-compatible", models: ["x"] });
       expect(await fingerprint(`http://127.0.0.1:${comfy.port}`)).toMatchObject({ kind: "comfyui", models: ["sd.safetensors"] });
       expect(await fingerprint("http://127.0.0.1:1", 200)).toBeNull();
     } finally {
-      [ollama, llama, generic, comfy].forEach((s) => s.stop(true));
+      [ollama, llama, generic, comfy, router].forEach((s) => s.stop(true));
     }
   });
 });

@@ -56,6 +56,10 @@ export const PROBES: { kind: RuntimeKind; probe: Probe }[] = [
       const list = await getJson(`${o}/v1/models`, t);
       const data = isObj(list) && Array.isArray(list.data) ? (list.data as { id: string }[]) : [];
       const settings = p.default_generation_settings as Record<string, unknown>;
+      // Router mode (no -m; models listed with a load status): /props describes no model,
+      // so its n_ctx and template say nothing about the one a request will load.
+      if (data.some((d) => isObj((d as { status?: unknown }).status)))
+        return { kind: "llamacpp", version: typeof p.build_info === "string" ? p.build_info : undefined, models: data.map((d) => d.id), meta: { router: true } };
       return {
         kind: "llamacpp",
         version: typeof p.build_info === "string" ? p.build_info : undefined,
