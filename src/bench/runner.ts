@@ -47,7 +47,8 @@ export interface TrialResult {
 
 // Trials must be independent and comparable: no memory (so no links and no dream), no user
 // extensions. Self-verify re-runs the test command inside the task's time limit, so it is opt-in.
-export const benchFeatures = (f?: SessionFeatures): SessionFeatures => ({ ...f, memory: false, extensions: false, selfVerify: f?.selfVerify ?? false });
+// `configured` is the user's `features` config: a trial's session merges it, so the report records it too.
+export const benchFeatures = (f?: SessionFeatures, configured?: SessionFeatures): SessionFeatures => ({ ...configured, ...f, memory: false, extensions: false, selfVerify: f?.selfVerify ?? false });
 
 export interface BenchRunOptions {
   env: Environment;
@@ -144,7 +145,7 @@ export async function runTrial(o: BenchRunOptions, task: BenchTask, trial: numbe
     maxTurns: o.noTurnLimit ? Number.POSITIVE_INFINITY : task.limits.maxTurns,
     budgetUsd: task.limits.maxCostUsd,
     signal,
-    features: benchFeatures(o.features),
+    features: benchFeatures(o.features, o.env.cfg?.features),
     toolContextExtras: { computer: "off" },
     onEvent: (e) => {
       if (e.type === "tool_calls_recovered") recovered += e.count;
@@ -303,7 +304,7 @@ export async function runBench(o: BenchRunOptions): Promise<BenchRun> {
     startedAt,
     finishedAt: new Date().toISOString(),
     trials: o.trials,
-    features: benchFeatures(o.features),
+    features: o.agentCmd ? {} : benchFeatures(o.features, o.env.cfg?.features), // an external harness has none of ah's
     ...(o.agentCmd ? { agentCmd: o.agentCmd } : {}),
     ...(o.noTurnLimit ? { noTurnLimit: true } : {}),
     hardware,

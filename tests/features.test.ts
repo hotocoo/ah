@@ -107,6 +107,8 @@ describe("feature toggles", () => {
     expect(benchFeatures()).toEqual({ memory: false, extensions: false, selfVerify: false });
     expect(benchFeatures({ selfVerify: true, memory: true }).selfVerify).toBe(true);
     expect(benchFeatures({ memory: true }).memory).toBe(false);
+    // What the report records is what a trial runs with: the user's config, then bench flags, then the fixed three.
+    expect(benchFeatures({ compactTools: false }, { ...featureFlags(), parallelTools: false, selfVerify: true })).toEqual({ ...featureFlags(), parallelTools: false, compactTools: false, memory: false, extensions: false, selfVerify: false });
   });
 });
 

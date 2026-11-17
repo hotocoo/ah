@@ -201,8 +201,10 @@ export class Agent {
     const m = this.o.memory;
     if (!m || !this.canDream) return null;
     const c = this.reviewContext();
-    this.dreamtAt = this.runCount;
-    return dream(this.reviewer(), m.store, { session: this.sessionId, scope: m.scopes[0]!, transcript: c.transcript, evidence: c.evidence, maxNotes: this.o.dreamNotes!, links: Boolean(m.links) }, this.o.signal);
+    const runs = this.runCount;
+    const d = await dream(this.reviewer(), m.store, { session: this.sessionId, scope: m.scopes[0]!, transcript: c.transcript, evidence: c.evidence, maxNotes: this.o.dreamNotes!, links: Boolean(m.links) }, this.o.signal);
+    this.dreamtAt = runs; // only a dream that finished counts: a failed one can be tried again
+    return d;
   }
 
   // What this session recalled, learned and changed, from the memory links.
