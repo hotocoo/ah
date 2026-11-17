@@ -32,6 +32,13 @@ const ADVISOR_SYSTEM = `You are a senior engineer advising a coding agent mid-ta
 
 const JUDGE_SYSTEM = `You are an independent verifier. Decide whether a coding goal is actually met, from the evidence given: check output, the diff, and the agent's transcript. Do not trust the agent's claims of success; only what the diff and check output show. Answer on the first line with exactly MET, NOT MET or BLOCKED. BLOCKED only when the agent cannot make progress without the user (a decision, credentials, a missing external resource). Then, unless MET, say what is missing, wrong or needed, concretely (file, behaviour), in under 150 words.`;
 
+// The prompt ends on the instruction: a small model that reads the transcript last continues it
+// (writes the agent's summary, or a tool call) instead of judging (seen on LFM2.5-2.6B, D62).
+// The goal is repeated there too: asked only "is the goal met", the same model approved a
+// criterion the diff plainly did not meet, answering for the task it had just read instead.
+const judgeAsk = (criterion: string) =>
+  `You are the verifier, not the agent: do not continue the transcript and do not call tools. Judge this goal and nothing else:\n${criterion}\n\nDoes the diff and check output above show it holds? Work the agent did toward something else does not count. Reply now. First line exactly MET, NOT MET or BLOCKED; then, unless MET, what is missing.`;
+
 // Keep the end of a long text: recent work matters most.
 export const tail = (s: string, max: number) => (s.length > max ? `[... ${s.length - max} earlier characters omitted]\n${s.slice(-max)}` : s);
 
@@ -64,7 +71,7 @@ export async function judge(r: Reviewer, c: ReviewContext, criterion: string, ws
     checkText = `$ ${ws.testCommand}\n${tail(formatExec(res), Math.floor(b / 4))}`;
   }
   const status = await exec("git status --short 2>/dev/null; git diff HEAD 2>/dev/null", ctx, 30_000);
-  const prompt = [`<goal>\n${criterion}\n</goal>`, `<check>\n${checkText}\n</check>`, `<evidence source="harness">\n${c.evidence}\n</evidence>`, `<diff>\n${tail(status.stdout || "(no git repository or no changes)", Math.floor(b / 2))}\n</diff>`, `<transcript>\n${tail(c.transcript, Math.floor(b / 4))}\n</transcript>`].join("\n\n");
+  const prompt = [`<goal>\n${criterion}\n</goal>`, `<check>\n${checkText}\n</check>`, `<evidence source="harness">\n${c.evidence}\n</evidence>`, `<diff>\n${tail(status.stdout || "(no git repository or no changes)", Math.floor(b / 2))}\n</diff>`, `<transcript>\n${tail(c.transcript, Math.floor(b / 4))}\n</transcript>`, judgeAsk(criterion)].join("\n\n");
   const verdict = await ask(r, JUDGE_SYSTEM, prompt, signal);
   const said = /^\W*(NOT\s+MET|MET|BLOCKED)\b/i.exec(verdict)?.[1]?.toUpperCase().replace(/\s+/, " ");
   const reason = verdict.replace(/^\W*(NOT\s+MET|MET|BLOCKED)\b[:.\s-]*/i, "").trim();
