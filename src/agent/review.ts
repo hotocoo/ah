@@ -1,5 +1,6 @@
-import { textOf } from "../core/types.ts";
-import type { Provider } from "../providers/provider.ts";
+import { textOf, toolCallsOf, type ToolSpec } from "../core/types.ts";
+import { recoverToolCalls } from "./toolcall-parser.ts";
+import { ProviderError, type Provider } from "../providers/provider.ts";
 import { exec, formatExec } from "../tools/shell.ts";
 import type { ToolContext } from "../tools/types.ts";
 
@@ -37,7 +38,7 @@ const JUDGE_SYSTEM = `You are an independent verifier. Decide whether a coding g
 // The goal is repeated there too: asked only "is the goal met", the same model approved a
 // criterion the diff plainly did not meet, answering for the task it had just read instead.
 const judgeAsk = (criterion: string) =>
-  `You are the verifier, not the agent: do not continue the transcript and do not call tools. Judge this goal and nothing else:\n${criterion}\n\nDoes the diff and check output above show it holds? Work the agent did toward something else does not count. Reply now. First line exactly MET, NOT MET or BLOCKED; then, unless MET, what is missing.`;
+  `You are the verifier, not the agent: do not continue the transcript or the agent's work. Judge this goal and nothing else:\n${criterion}\n\nDoes the check output, diff and file list above show it holds? If they do not show it, it is NOT MET: what the agent says it did is not evidence, and work toward something else does not count. Call \`verdict\` once, now. Without that tool, reply in text: first line exactly MET, NOT MET or BLOCKED; then, unless MET, what is missing.`;
 
 // Keep the end of a long text: recent work matters most.
 export const tail = (s: string, max: number) => (s.length > max ? `[... ${s.length - max} earlier characters omitted]\n${s.slice(-max)}` : s);
@@ -53,11 +54,48 @@ export async function ask(r: Reviewer, system: string, prompt: string, signal?: 
   return text.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
 }
 
+// An answer asked for as a call to one tool. A tool-tuned small model shown a transcript
+// answers with a tool call whether or not one exists (LFM2.5-2.6B invented `write_memory`
+// and `write` for its dream notes in 7 of 8 replies), so the answer is given a real tool to
+// land in. Returns the call's input (native, or recovered from text), else null and the text.
+// A call whose arguments did not parse (cut off, malformed) is no answer, not an error.
+export async function askTool(r: Reviewer, system: string, prompt: string, tool: ToolSpec, signal?: AbortSignal): Promise<{ input: Record<string, unknown> | null; text: string }> {
+  try {
+    return await askToolOnce(r, system, prompt, tool, signal);
+  } catch (err) {
+    if (err instanceof ProviderError && (err.code === "invalid_tool_json" || err.code === "tool_parse")) return { input: null, text: "" };
+    throw err;
+  }
+}
+async function askToolOnce(r: Reviewer, system: string, prompt: string, tool: ToolSpec, signal?: AbortSignal): Promise<{ input: Record<string, unknown> | null; text: string }> {
+  for await (const ev of r.provider.stream({ model: r.model, system, messages: [{ role: "user", content: [{ type: "text", text: prompt }] }], tools: [tool], maxTokens: ANSWER_MAX_TOKENS, contextWindow: r.contextWindow, signal })) {
+    if (ev.type !== "done") continue;
+    const message = recoverToolCalls(ev.message, [tool.name], "answer")?.message ?? ev.message;
+    return { input: toolCallsOf(message).find((c) => c.name === tool.name)?.input ?? null, text: textOf(ev.message).replace(/<think>[\s\S]*?<\/think>/g, "").trim() };
+  }
+  return { input: null, text: "" };
+}
+
 export async function advise(r: Reviewer, c: ReviewContext, question?: string, signal?: AbortSignal): Promise<string> {
   const b = budget(r);
-  const prompt = [`<task>\n${c.task}\n</task>`, c.goal ? `<goal>\n${c.goal}\n</goal>` : "", `<evidence source="harness">\n${c.evidence}\n</evidence>`, `<transcript>\n${tail(c.transcript, b)}\n</transcript>`, question ? `The agent asks: ${question}` : "Advise the agent on how to proceed."];
+  const prompt = [`<task>\n${c.task}\n</task>`, c.goal ? `<goal>\n${c.goal}\n</goal>` : "", `<evidence source="harness">\n${c.evidence}\n</evidence>`, `<transcript>\n${quoted(c.transcript, b)}\n</transcript>`, question ? `The agent asks: ${question}` : "Advise the agent on how to proceed."];
   return (await ask(r, ADVISOR_SYSTEM, prompt.filter(Boolean).join("\n\n"), signal)) || "(the advisor returned nothing)";
 }
+
+// The transcript goes to a reviewer as a quotation ("> " on every line). Unquoted, its
+// "## assistant" turns read as a conversation to carry on, and a small model carried on.
+export const quoted = (transcript: string, max: number) => tail(transcript, max).replace(/^/gm, "> ");
+
+const ANSWER_MAX_TOKENS = 1024; // a structured answer is a few lines; a longer one is a model that lost the thread
+const FILE_LIST_MAX = 200; // workspace files listed for the judge
+const REASKS = 1; // extra asks when a reply is not in the form asked for
+const REPLY_ECHO_CHARS = 400;
+
+const VERDICT_TOOL: ToolSpec = {
+  name: "verdict",
+  description: "Give the verification verdict.",
+  inputSchema: { type: "object", properties: { verdict: { type: "string", enum: ["MET", "NOT MET", "BLOCKED"] }, reason: { type: "string", description: "Unless MET: what is missing, wrong or needed, concretely (file, behaviour)." } }, required: ["verdict", "reason"] },
+};
 
 // Exit codes a POSIX shell gives when a command could not be started at all.
 const NOT_STARTED = new Set([126, 127]);
@@ -85,9 +123,18 @@ export async function judge(r: Reviewer, c: ReviewContext, criterion: string, ws
     checkText = `$ ${ws.testCommand}\n${tail(formatExec(res), Math.floor(b / 4))}${unrunnable ? "\n\nThis check could not run here (its runner is not installed), so it says nothing about the code. Judge from the diff." : ""}`;
   }
   const status = await exec("git status --short 2>/dev/null; git diff HEAD 2>/dev/null", ctx, 30_000);
-  const prompt = [`<goal>\n${criterion}\n</goal>`, `<check>\n${checkText}\n</check>`, `<evidence source="harness">\n${c.evidence}\n</evidence>`, `<diff>\n${tail(status.stdout || "(no git repository or no changes)", Math.floor(b / 2))}\n</diff>`, `<transcript>\n${tail(c.transcript, Math.floor(b / 4))}\n</transcript>`, judgeAsk(criterion)].join("\n\n");
-  const verdict = await ask(r, JUDGE_SYSTEM, prompt, signal);
-  const said = /^\W*(NOT\s+MET|MET|BLOCKED)\b/i.exec(verdict)?.[1]?.toUpperCase().replace(/\s+/, " ");
+  // What exists, so a goal about a file that is not in the diff can be judged (asked whether a
+  // README documented something, the judge said MET with no README in the workspace).
+  const files = await exec(`git ls-files --cached --others --exclude-standard 2>/dev/null | head -n ${FILE_LIST_MAX}`, ctx, 30_000);
+  const prompt = [`<goal>\n${criterion}\n</goal>`, `<check>\n${checkText}\n</check>`, `<evidence source="harness">\n${c.evidence}\n</evidence>`, `<diff>\n${tail(status.stdout || "(no git repository or no changes)", Math.floor(b / 2))}\n</diff>`, `<files note="every file in the workspace${files.stdout.split("\n").length > FILE_LIST_MAX ? ` (first ${FILE_LIST_MAX})` : ""}">\n${files.stdout.trim() || "(not a git repository: unknown)"}\n</files>`, `<transcript>\n${quoted(c.transcript, Math.floor(b / 4))}\n</transcript>`, judgeAsk(criterion)].join("\n\n");
+  const VERDICT = /^\W*(NOT\s+MET|MET|BLOCKED)\b/i;
+  const first = await askTool(r, JUDGE_SYSTEM, prompt, VERDICT_TOOL, signal);
+  let verdict = first.input ? `${String(first.input.verdict ?? "")}\n${String(first.input.reason ?? "")}` : first.text;
+  // A reply that is not a verdict (the agent's summary continued, some other tool called) is
+  // asked for again as plain text, shown as what not to do.
+  for (let i = 0; i < REASKS && !VERDICT.test(verdict); i++)
+    verdict = await ask(r, JUDGE_SYSTEM, `${prompt}\n\nYour last reply was not a verdict:\n<reply>\n${(verdict.trim() || "(a call to some other tool)").slice(0, REPLY_ECHO_CHARS)}\n</reply>\nYou have nothing to continue. Reply in plain text, starting with MET, NOT MET or BLOCKED.`, signal);
+  const said = VERDICT.exec(verdict)?.[1]?.toUpperCase().replace(/\s+/, " ");
   const reason = `${unrunnable ? `\`${ws.testCommand}\` could not run here (runner not installed); judged from the diff. ` : ""}${verdict.replace(/^\W*(NOT\s+MET|MET|BLOCKED)\b[:.\s-]*/i, "").trim()}`;
   if (check && !check.passed) return { met: false, reason: `\`${check.command}\` fails. ${reason}`.trim(), check };
   return { met: said === "MET", ...(said === "BLOCKED" ? { blocked: true } : {}), ...(said ? {} : { noVerdict: true }), reason: said ? reason || "(no reason given)" : `verifier gave no MET/NOT MET verdict: ${verdict.slice(0, 300)}`, check };

@@ -1,5 +1,6 @@
 import { renderSessionMap, memNode, type MemoryStore } from "../memory/store.ts";
-import { ask, budget, tail, type Reviewer } from "./review.ts";
+import type { ToolSpec } from "../core/types.ts";
+import { askTool, budget, quoted, type Reviewer } from "./review.ts";
 
 // Dream: consolidation after the work, as sleep does for memory. No tools and one model
 // call. First it forgets what recall already ignores (trust below the floor). Then it reads
@@ -12,14 +13,30 @@ const NOTE_MAX_CHARS = 300;
 const KNOWN_LIMIT = 40; // existing memories shown, so the dream does not repeat them
 
 const system = (max: number) =>
-  `You consolidate a coding agent's finished session into long-term memory. From the harness's records (ground truth) and the transcript, write at most ${max} facts that would have saved time had they been known at the start: project conventions, commands that work, pitfalls and their fixes. One per line, starting with "- ", self-contained, under ${NOTE_MAX_CHARS} characters. Leave out task progress, anything already in <known>, and anything the records do not support. If nothing qualifies, reply NONE.`;
+  `You consolidate a coding agent's finished session into long-term memory: at most ${max} facts about the project that a different task in it would need. The harness's records are ground truth. Never describe what this session changed or fixed: that is already in the code. Leave out anything already in <known> and anything the records do not support.`;
 
-// The prompt ends on the instruction: read last, a transcript gets summarised (a small model
-// wrote "changed X to Y" notes, which are task progress, not memory; seen on LFM2.5-2.6B, D64).
-const ASK = `Do not summarise or continue the transcript. What was changed or fixed in this session is not a note: it is already in the code. Write only facts about this project that a different task here would need: how to run its checks, where things live, a convention, a pitfall and how to avoid it. Each line starts with "- ". If there is none, reply NONE.`;
+// The notes are asked for as fixed slots, through a tool (see askTool). Asked for free-form
+// facts, a small model narrated the session ("the bug was...", "the fix changed X to Y":
+// 10 of 18 notes on LFM2.5-2.6B, D64). A slot with nothing real is NONE.
+// (No slot for the test command: the harness detects it itself, and the model filled that slot with a recap.)
+const SLOTS = {
+  convention: "A rule this codebase follows that its code must keep following.",
+  pitfall: "A mistake the agent made with the tools or the environment that another task could repeat, and how to avoid it. Not the bug it was asked to fix.",
+};
+const REMEMBER: ToolSpec = {
+  name: "remember",
+  description: "Save facts about the project for later sessions. Write NONE in a field with nothing real to say.",
+  inputSchema: { type: "object", properties: Object.fromEntries(Object.entries(SLOTS).map(([k, description]) => [k, { type: "string", description }])), required: Object.keys(SLOTS) },
+};
+const ASK = `Do not summarise or continue the transcript. Call \`remember\` once, about the PROJECT, not about this session. Without that tool, write the same as lines:\n${Object.keys(SLOTS).map((k) => `- ${k}: ...`).join("\n")}`;
+const EMPTY_SLOT = /(^|:\s*)none\.?$/i;
+const label = (key: string) => key[0]!.toUpperCase() + key.slice(1);
 
-export const parseNotes = (reply: string, max: number): string[] =>
-  [...new Set([...reply.matchAll(/^\s*[-*]\s+(.+)$/gm)].map((m) => m[1]!.trim().slice(0, NOTE_MAX_CHARS)))].filter(Boolean).slice(0, max);
+const clean = (notes: string[], max: number) => [...new Set(notes.map((n) => n.trim().slice(0, NOTE_MAX_CHARS)))].filter((n) => n && !EMPTY_SLOT.test(n)).slice(0, max);
+export const parseNotes = (reply: string, max: number): string[] => clean([...reply.matchAll(/^\s*[-*]\s+(.+)$/gm)].map((m) => m[1]!), max);
+// The slots of a `remember` call, as labelled notes.
+export const slotNotes = (input: Record<string, unknown>, max: number): string[] =>
+  clean(Object.keys(SLOTS).flatMap((k) => (typeof input[k] === "string" && !EMPTY_SLOT.test(input[k].trim()) ? [`${label(k)}: ${input[k].trim()}`] : [])), max);
 
 export interface DreamResult {
   notes: { id: number; text: string }[];
@@ -38,11 +55,12 @@ export async function dream(
     `<session source="harness">\n${renderSessionMap(store.sessionMap(o.session))}\n</session>`,
     `<evidence source="harness">\n${o.evidence}\n</evidence>`,
     `<known>\n${known.join("\n") || "(nothing yet)"}\n</known>`,
-    `<transcript>\n${tail(o.transcript, Math.floor(budget(r) / 2))}\n</transcript>`,
+    `<transcript>\n${quoted(o.transcript, Math.floor(budget(r) / 2))}\n</transcript>`,
     ASK,
   ].join("\n\n");
   // Only what memory does not hold yet counts as a note (a second dream of the same session repeats itself).
-  const fresh = parseNotes(await ask(r, system(o.maxNotes), prompt, signal), o.maxNotes).filter((text) => !store.has(o.scope, text));
+  const reply = await askTool(r, system(o.maxNotes), prompt, REMEMBER, signal);
+  const fresh = (reply.input ? slotNotes(reply.input, o.maxNotes) : parseNotes(reply.text, o.maxNotes)).filter((text) => !store.has(o.scope, text));
   const notes = fresh.map((text) => {
     const id = store.save({ scope: o.scope, kind: "note", text, sourceRun: o.session });
     if (o.links) store.link(o.session, "dreamed", memNode(id));

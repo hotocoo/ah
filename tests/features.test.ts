@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runCommand } from "../src/agent/commands.ts";
-import { parseNotes } from "../src/agent/dream.ts";
+import { parseNotes, slotNotes } from "../src/agent/dream.ts";
 import { checkCouldNotRun } from "../src/agent/review.ts";
 import type { AgentEvent } from "../src/agent/events.ts";
 import { Agent, type AgentOptions } from "../src/agent/loop.ts";
@@ -13,7 +13,7 @@ import { checkSetting, defaultConfig, FEATURES, featureFlags, getPath, loadConfi
 import { emptyUsage, textOf, type StreamEvent } from "../src/core/types.ts";
 import { memNode, MemoryStore, MIN_TRUST } from "../src/memory/store.ts";
 import { MockProvider, type MockTurn } from "../src/providers/mock.ts";
-import type { Provider } from "../src/providers/provider.ts";
+import { ProviderError, type Provider } from "../src/providers/provider.ts";
 import { ALL_TOOLS, ToolRegistry } from "../src/tools/index.ts";
 import type { Tool } from "../src/tools/types.ts";
 
@@ -163,6 +163,7 @@ describe("self-verify", () => {
     const end = s.prompts[0]!.slice(s.prompts[0]!.lastIndexOf("</transcript>"));
     expect(end).toContain("Judge this goal and nothing else:\ncreate a.txt and b.txt");
     expect(end.trimEnd()).toEndWith("what is missing.");
+    expect(s.prompts[0]).toContain("> ## assistant"); // the transcript is a quotation, not a conversation to carry on
   });
 
   test("it stops at the cap, tells the model once more and says so in a notice", async () => {
@@ -189,9 +190,16 @@ describe("self-verify", () => {
   });
 
   test("a reviewer that fails or gives no verdict does not fail the run or send the model back", async () => {
-    const vague = setup([write("a.txt"), { text: "Done." }, { text: "extra" }], { selfVerifyRounds: 3 }, ["Looks plausible to me."]);
+    const vague = setup([write("a.txt"), { text: "Done." }, { text: "extra" }], { selfVerifyRounds: 3 }, ["Looks plausible to me.", "Still looks fine."]);
     const r = await vague.agent.run("write a.txt");
     expect([r.outcome, r.finalText, r.turns]).toEqual(["completed", "Done.", 2]);
+    // Asked once more, with the first reply shown; two replies without a verdict are no judgement.
+    expect(vague.prompts).toHaveLength(2);
+    expect(vague.prompts[1]).toContain("Your last reply was not a verdict:\n<reply>\nLooks plausible to me.");
+    // A verdict on the second ask counts.
+    const second = setup([write("a.txt"), { text: "Done." }, write("b.txt"), { text: "Both." }], { selfVerifyRounds: 3 }, ["I will read the file.", "NOT MET\nb.txt is missing", "MET"]);
+    expect((await second.agent.run("write a.txt and b.txt")).finalText).toBe("Both.");
+    expect(JSON.stringify(second.agent.messages)).toContain("b.txt is missing");
     expect(vague.events.some((e) => e.type === "notice" && e.text.startsWith("self-verify: no verdict"))).toBe(true);
     const down = setup([write("a.txt"), { text: "Done." }, { text: "extra" }], { selfVerifyRounds: 3 });
     const broken = { model: "judge", provider: { stream: () => { throw new Error("advisor endpoint down"); } } as unknown as Provider };
@@ -290,6 +298,44 @@ describe("dream", () => {
     // A later dream that repeats a note already held reports only what is new.
     const again = await s.agent.dream();
     expect(again?.notes).toEqual([]);
+  });
+
+  test("notes arrive through the remember tool (native, or written as text); empty slots are not notes", async () => {
+    expect(slotNotes({ convention: "Pages are 1-based", pitfall: " NONE. ", other: "x" }, 3)).toEqual(["Convention: Pages are 1-based"]);
+    expect(parseNotes("- convention: NONE\n- pitfall: none.\n- Pitfall: run bun test, not npm test", 3)).toEqual(["Pitfall: run bun test, not npm test"]);
+    const store = new MemoryStore(":memory:");
+    const s = setup([{ text: "hi" }], { memory: { store, scopes: [] }, dreamNotes: 3 });
+    await s.agent.run("hello");
+    let offered: string[] = [];
+    const call = (content: unknown[]) => ({
+      model: "judge",
+      provider: {
+        async *stream(req: { tools: { name: string }[] }) {
+          offered = req.tools.map((t) => t.name);
+          yield { type: "done", message: { role: "assistant", content }, stopReason: "tool_use", usage: emptyUsage() };
+        },
+      } as unknown as Provider,
+    });
+    s.agent.setReviewer(call([{ type: "tool_call", id: "1", name: "remember", input: { convention: "Money is kept in cents", pitfall: "NONE" } }]));
+    expect((await s.agent.dream())?.notes.map((n) => n.text)).toEqual(["Convention: Money is kept in cents"]);
+    expect(offered).toEqual(["remember"]);
+    // The same call written as text by a model without native tool calls is recovered.
+    await s.agent.run("again");
+    s.agent.setReviewer(call([{ type: "text", text: '<tool_call>\n{"name": "remember", "arguments": {"convention": "NONE", "pitfall": "The sandbox blocks writes outside the workspace"}}\n</tool_call>' }]));
+    expect((await s.agent.dream())?.notes.map((n) => n.text)).toEqual(["Pitfall: The sandbox blocks writes outside the workspace"]);
+  });
+
+  test("a verdict given through the verdict tool counts like one given as text", async () => {
+    const s = setup([write("a.txt"), { text: "Done." }, write("b.txt"), { text: "Both." }], { selfVerifyRounds: 3 });
+    const replies: unknown[][] = [[{ type: "tool_call", id: "1", name: "verdict", input: { verdict: "NOT MET", reason: "b.txt is missing" } }], [{ type: "tool_call", id: "2", name: "verdict", input: { verdict: "MET", reason: "" } }]];
+    s.agent.setReviewer({ model: "judge", provider: { async *stream() { yield { type: "done", message: { role: "assistant", content: replies.shift() }, stopReason: "tool_use", usage: emptyUsage() }; } } as unknown as Provider });
+    expect((await s.agent.run("write a.txt and b.txt")).finalText).toBe("Both.");
+    expect(JSON.stringify(s.agent.messages)).toContain("b.txt is missing");
+    expect(verifies(s.events)).toBe(2);
+    // A verdict call whose arguments do not parse is asked for again as text, not thrown.
+    let n = 0;
+    s.agent.setReviewer({ model: "judge", provider: { async *stream() { if (n++ === 0) throw new ProviderError("tool verdict arguments are not valid JSON", "judge", undefined, true, "invalid_tool_json"); yield { type: "done", message: { role: "assistant", content: [{ type: "text", text: "MET" }] }, stopReason: "end_turn", usage: emptyUsage() }; } } as unknown as Provider });
+    expect((await s.agent.verify("a.txt exists")).met).toBe(true);
   });
 
   test("it does not run before any task, in read-only mode, when off, or without memory", async () => {
