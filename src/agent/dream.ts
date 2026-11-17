@@ -2,8 +2,8 @@ import { renderSessionMap, memNode, type MemoryStore } from "../memory/store.ts"
 import type { ToolSpec } from "../core/types.ts";
 import { askTool, budget, quoted, type Reviewer } from "./review.ts";
 
-// Dream: consolidation after the work, as sleep does for memory. No tools and one model
-// call. First it forgets what recall already ignores (trust below the floor). Then it reads
+// Dream: consolidation after the work, as sleep does for memory. One model call, with the
+// `remember` tool below as its only tool. First it forgets what recall already ignores (trust below the floor). Then it reads
 // the session (the harness's map of runs, verdicts, recalled and learned memories, the
 // evidence and the transcript) and writes a few notes a later session would have wanted
 // at its start. Model-written text is a claim, so it is saved as a workspace `note`
