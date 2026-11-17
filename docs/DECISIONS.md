@@ -352,7 +352,7 @@ Two more robustness features came out of these runs: project facts in the system
 - **Found:** models already do this (`~/.ah/events`, 2026-09-25/26: 885 of 6,433 model responses carried 2 or more calls, 104 carried 4 or more). The loop ran a batch concurrently only when every call was read-only; one edit or `bash` in the batch made all of it sequential.
 - **Chosen:** consecutive read-only calls run concurrently; a write runs alone, in call order. Results keep call order. `bash` and `run_tests` are never concurrent with anything: the evidence ledger depends on the order of edits and checks. The prompt line now asks for batching of known calls, not only read-only lookups. `features.parallelTools` off runs every call in turn.
 - **Rejected:** sending `parallel_tool_calls` to OpenAI-compatible servers (not checked against each runtime; `params` can set it); concurrent shell commands.
-- **Not yet measured** on a real model (prompt line and batch sizes).
+- **Checked on a real model** (2026-11-17, LFM2.5-2.6B Q8_0, llama.cpp b11960, one chat session of two tasks): 3 of 12 turns carried 2 calls (both reads), and in each the second read started while the first was running. Pass rate with the new prompt line: see D62's bench.
 
 ## D62. Self-verify, at most three times
 - **Asked for:** a loop in which the harness verifies its own work, at most 3 times.
@@ -361,7 +361,12 @@ Two more robustness features came out of these runs: project facts in the system
 - **No verdict is not a verdict:** a reviewer error, or a reply without a MET / NOT MET / BLOCKED line, ends the run as it would have ended without the check, with a notice. It never fails the run and never sends the model back.
 - **`/loop`:** a self-paced `/loop` still judges after each run to decide whether to repeat, so with self-verify on a looped task gets up to 3 checks inside each run plus the loop's own. The cap of 3 is per run.
 - **Bench:** off unless `--self-verify`: the judge re-runs the test command (timeout at least 300 s) inside the task's time limit, and earlier runs did not have it. The report records the effective features.
-- **Not yet measured** on a real model. A small model judging itself can answer NOT MET wrongly (compare D57); the cap bounds the cost at three extra rounds.
+- **Checked on a real model** (2026-11-17, LFM2.5-2.6B Q8_0 as worker and as its own judge, llama.cpp b11960). Three faults found and fixed:
+  - The judge prompt ended on the transcript, and the model continued it (the agent's summary, once a tool call) instead of judging: no verdict in 2 of 2 runs. The prompt now ends on the instruction: 9 of the next 10 replies that had to decide carried a verdict line. The tenth was a tool call written as text; that run finished without the check, as designed.
+  - Asked only "is the goal met", it answered MET for `/verify src/paginate.ts exports a function named chunk` (no such function). With the goal restated at the end it answered NOT MET for that and for a missing README, and MET for a true criterion.
+  - `python3 -m pytest` could not run (pytest not installed) and counted as a failing check, so a finished task was sent back twice. A check that cannot start (exit 126/127, or the interpreter cannot import the module the command names) now decides nothing: the judge is told and reads the diff. Rerun on the same task: no send-back for the missing runner. The evidence gate (D43) still treats such a run as a failed check.
+- **The loop itself, live:** a doc-comment task in a workspace whose test was failing, evidence gate off: check 1 NOT MET (`bun test` fails), the model ran the tests, fixed the off-by-one, check 2 MET. Two rounds, inside the cap.
+- **Not measured:** pass rate with and without it. A core-suite run with `--self-verify` was stopped after 5 trials (3 to 10 minutes each on a GPU that was already busy); in those, 2 MET verdicts matched 2 grader passes. A small model judging itself can still answer wrongly (compare D57); the cap bounds the cost at three rounds.
 
 ## D63. Memory links
 - **Asked for:** a very light graph over long-term memory, reviewable per session.
@@ -376,4 +381,5 @@ Two more robustness features came out of these runs: project facts in the system
 - **Once per new work:** a dream needs a run since the last one, repeats within a reply are dropped, and a note memory already holds is not reported as saved. End of input (Ctrl-D, a closed pipe) now ends `ah chat` like `/exit`, so the exit dream and the telemetry flush run.
 - **Checked end to end** (2026-11-17, real `ah chat`, throwaway `AH_HOME`, mock model): a task, `/memory`, `/dream`, a second task, end of input. The map, the notes, the `links` rows and the exit dream all appeared. The mock echoes its prompt, so this shows the wiring, not note quality.
 - **Not built:** dreaming after `ah run` or in the web console without `/dream` (a console session has no end); bench trials have no memory, so no dream.
-- **Not yet measured** on a real model.
+- **Checked end to end on a real model** (2026-11-17, LFM2.5-2.6B Q8_0, real session code path, throwaway `AH_HOME`): task, `/memory`, `/dream`, second task. The second task recalled the verified lesson and all three dream notes; `/memory` listed both runs with what each recalled, learned and changed.
+- **Found there, fixed:** the first dream's notes were task progress ("changed X to Y", the names of the tests written). The prompt ended on the transcript and the model summarised it. Ending on the instruction ("what was changed is not a note") gave two project facts (the files, the test command) and one progress line out of three. So notes from a 2.6B model are still partly noise; they are recalled as unverified claims and lose trust when runs that recall them fail.

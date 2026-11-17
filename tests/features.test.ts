@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runCommand } from "../src/agent/commands.ts";
 import { parseNotes } from "../src/agent/dream.ts";
+import { checkCouldNotRun } from "../src/agent/review.ts";
 import type { AgentEvent } from "../src/agent/events.ts";
 import { Agent, type AgentOptions } from "../src/agent/loop.ts";
 import { buildEnvironment, createSession } from "../src/app/session.ts";
@@ -156,6 +157,10 @@ describe("self-verify", () => {
     expect(verifies(s.events)).toBe(2);
     expect(JSON.stringify(s.agent.messages)).toContain("b.txt is missing");
     expect(s.prompts[0]).toContain("<goal>\ncreate a.txt and b.txt\n</goal>");
+    // The prompt ends on the instruction with the goal restated, after the transcript (a small model continues whatever comes last).
+    const end = s.prompts[0]!.slice(s.prompts[0]!.lastIndexOf("</transcript>"));
+    expect(end).toContain("Judge this goal and nothing else:\ncreate a.txt and b.txt");
+    expect(end.trimEnd()).toEndWith("what is missing.");
   });
 
   test("it stops at the cap, tells the model once more and says so in a notice", async () => {
@@ -192,6 +197,20 @@ describe("self-verify", () => {
     const r2 = await down.agent.run("write a.txt");
     expect([r2.outcome, r2.finalText]).toEqual(["completed", "Done."]);
     expect(down.events.some((e) => e.type === "notice" && e.text.includes("advisor endpoint down"))).toBe(true);
+  });
+
+  test("a check whose runner is missing did not fail: the judge reads the diff instead", async () => {
+    const r = (code: number, stderr: string) => ({ code, stdout: "", stderr });
+    expect(checkCouldNotRun("python3 -m pytest -q", r(1, "/usr/bin/python3: No module named pytest"))).toBe(true);
+    expect(checkCouldNotRun("python3 -m pytest -q", r(1, "ModuleNotFoundError: No module named 'duration'"))).toBe(false); // the code under test is broken
+    expect(checkCouldNotRun("cargo test", r(127, "sh: cargo: command not found"))).toBe(true);
+    expect(checkCouldNotRun("bun test", r(1, "1 fail"))).toBe(false);
+    const s = setup([write("a.txt"), { text: "Done." }, { text: "extra" }], { selfVerifyRounds: 3, testCommand: "no-such-test-runner-xyz" }, ["MET"]);
+    const run = await s.agent.run("write a.txt");
+    expect([run.finalText, verifies(s.events)]).toEqual(["Done.", 1]);
+    expect(s.prompts[0]).toContain("This check could not run here");
+    const review = s.events.find((e) => e.type === "review") as Extract<AgentEvent, { type: "review" }>;
+    expect([review.met, review.text.startsWith("`no-such-test-runner-xyz` could not run here")]).toEqual([true, true]);
   });
 
   test("outside auto mode the check judges from the diff and does not run the test command", async () => {
@@ -260,6 +279,7 @@ describe("dream", () => {
     await runCommand("/dream", s.host);
     expect(s.printed[1]).toContain("dream cannot run here");
     expect(s.prompts).toHaveLength(1);
+    expect(s.prompts[0]!.slice(s.prompts[0]!.lastIndexOf("</transcript>"))).toContain("Do not summarise or continue the transcript");
     // The dream saw the harness's session map, not only the transcript.
     expect(s.prompts[0]).toContain("changed a.txt");
     await s.agent.run("which command runs the checks: npm test?");

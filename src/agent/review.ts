@@ -59,22 +59,36 @@ export async function advise(r: Reviewer, c: ReviewContext, question?: string, s
   return (await ask(r, ADVISOR_SYSTEM, prompt.filter(Boolean).join("\n\n"), signal)) || "(the advisor returned nothing)";
 }
 
+// Exit codes a POSIX shell gives when a command could not be started at all.
+const NOT_STARTED = new Set([126, 127]);
+// A check whose runner is not installed here did not fail: it never ran. The shell's exit code
+// says so, and so does an interpreter that cannot import the module the command names
+// (`python3 -m pytest` without pytest). A missing module the command does not name is a real failure.
+export function checkCouldNotRun(command: string, res: { code: number | null; stdout: string; stderr: string }): boolean {
+  if (res.code !== null && NOT_STARTED.has(res.code)) return true;
+  const missing = /No module named ['"]?([\w.]+)/.exec(`${res.stderr}\n${res.stdout}`)?.[1];
+  return Boolean(res.code && missing && command.split(/\s+/).includes(missing));
+}
+
 // The check decides alone when it fails: a model cannot talk a failing test into a pass.
+// A check that could not run decides nothing; the judge is told so and reads the diff.
 export async function judge(r: Reviewer, c: ReviewContext, criterion: string, ws: { toolContext: ToolContext; testCommand?: string | null }, signal?: AbortSignal): Promise<Judgement> {
   const b = budget(r);
   const ctx = { ...ws.toolContext, signal };
   let check: Judgement["check"];
   let checkText = "No test command detected; judge from the diff.";
+  let unrunnable = false;
   if (ws.testCommand) {
     const res = await exec(ws.testCommand, ctx, Math.max(ws.toolContext.bashTimeoutMs, 300_000));
-    check = { command: ws.testCommand, passed: res.code === 0 && !res.timedOut };
-    checkText = `$ ${ws.testCommand}\n${tail(formatExec(res), Math.floor(b / 4))}`;
+    unrunnable = checkCouldNotRun(ws.testCommand, res);
+    if (!unrunnable) check = { command: ws.testCommand, passed: res.code === 0 && !res.timedOut };
+    checkText = `$ ${ws.testCommand}\n${tail(formatExec(res), Math.floor(b / 4))}${unrunnable ? "\n\nThis check could not run here (its runner is not installed), so it says nothing about the code. Judge from the diff." : ""}`;
   }
   const status = await exec("git status --short 2>/dev/null; git diff HEAD 2>/dev/null", ctx, 30_000);
   const prompt = [`<goal>\n${criterion}\n</goal>`, `<check>\n${checkText}\n</check>`, `<evidence source="harness">\n${c.evidence}\n</evidence>`, `<diff>\n${tail(status.stdout || "(no git repository or no changes)", Math.floor(b / 2))}\n</diff>`, `<transcript>\n${tail(c.transcript, Math.floor(b / 4))}\n</transcript>`, judgeAsk(criterion)].join("\n\n");
   const verdict = await ask(r, JUDGE_SYSTEM, prompt, signal);
   const said = /^\W*(NOT\s+MET|MET|BLOCKED)\b/i.exec(verdict)?.[1]?.toUpperCase().replace(/\s+/, " ");
-  const reason = verdict.replace(/^\W*(NOT\s+MET|MET|BLOCKED)\b[:.\s-]*/i, "").trim();
+  const reason = `${unrunnable ? `\`${ws.testCommand}\` could not run here (runner not installed); judged from the diff. ` : ""}${verdict.replace(/^\W*(NOT\s+MET|MET|BLOCKED)\b[:.\s-]*/i, "").trim()}`;
   if (check && !check.passed) return { met: false, reason: `\`${check.command}\` fails. ${reason}`.trim(), check };
   return { met: said === "MET", ...(said === "BLOCKED" ? { blocked: true } : {}), ...(said ? {} : { noVerdict: true }), reason: said ? reason || "(no reason given)" : `verifier gave no MET/NOT MET verdict: ${verdict.slice(0, 300)}`, check };
 }
