@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { buildEnvironment, createSession, autoSelectModel, type SessionFeatures } from "../app/session.ts";
-import { parseModelRef } from "../config.ts";
+import { featureFlags, parseModelRef } from "../config.ts";
 import { compareRuns, markdownComparison, markdownReport, summarizeRun } from "../bench/report.ts";
 import { runBench, type BenchRun } from "../bench/runner.ts";
 import { loadSuite } from "../bench/task.ts";
@@ -13,9 +13,10 @@ import { assetDir } from "../app/paths.ts";
 const HELP = `ah bench — benchmarks
 
   ah bench run [--suite DIR] [--model p/m] [--trials N] [--task ID]... [--tag T]... [--out DIR]
-               [--baseline] [--no-context-sizing] [--no-text-tools] [--no-compact] [--protocol native|text]
+               [--baseline] [--no-context-sizing] [--no-text-tools] [--no-compact] [--self-verify] [--protocol native|text]
       Agentic coding suite. Each trial runs in a fresh sandbox; hidden graders decide pass/fail.
       --baseline switches off ah's local-model adaptations (for ablation).
+      --self-verify turns on the independent end-of-run check (off in bench: it re-runs tests inside the time limit).
       --no-turn-limit bounds ah by the task's time limit only, like external harnesses (head-to-head).
       --agent-cmd CMD runs another harness instead of ah ({prompt} = quoted task prompt, {dir} = sandbox);
       --label NAME names that run in reports (default "external").
@@ -47,6 +48,7 @@ export async function cmdBench(argv: string[]): Promise<number> {
       "no-context-sizing": { type: "boolean" },
       "no-text-tools": { type: "boolean" },
       "no-compact": { type: "boolean" },
+      "self-verify": { type: "boolean" },
       protocol: { type: "string" },
       keep: { type: "boolean" },
       "no-turn-limit": { type: "boolean" },
@@ -113,8 +115,9 @@ export async function cmdBench(argv: string[]): Promise<number> {
 
     const tasks = loadSuite(suiteDir, { ids: v.task as string[] | undefined, tags: v.tag as string[] | undefined });
     const features: SessionFeatures = v.baseline
-      ? { contextSizing: false, textToolParsing: false, compactTools: false, toolProtocol: "native", projectFacts: false, tolerantEdits: false, recoveries: false, evidence: false }
+      ? { ...featureFlags(false), toolProtocol: "native" }
       : {
+          ...(v["self-verify"] ? { selfVerify: true } : {}),
           ...(v["no-context-sizing"] ? { contextSizing: false } : {}),
           ...(v["no-text-tools"] ? { textToolParsing: false } : {}),
           ...(v["no-compact"] ? { compactTools: false } : {}),

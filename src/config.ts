@@ -67,7 +67,36 @@ export interface AhConfig {
   writablePaths: string[];
   // Named run bundles chosen with --preset (CLI) or the console's preset picker. Nothing built in.
   presets: Record<string, Preset>;
+  // Harness features, each switchable (see FEATURES). Read when a session is created.
+  features: FeatureFlags;
+  // Independent checks a run that changed files may get before it ends (0 = none, at most MAX_SELF_VERIFY_ROUNDS).
+  selfVerifyRounds: number;
+  // Dream: notes one consolidation may write to memory.
+  dream: { maxNotes: number };
 }
+
+// The one list of harness features: config defaults, the settings page and the bench
+// baseline (all off) are derived from it, so they cannot drift.
+export const FEATURES = [
+  { key: "contextSizing", default: true, help: "Size the context window to the model and free memory, and compact when it fills." },
+  { key: "textToolParsing", default: true, help: "Recover tool calls a model wrote as text instead of a native call." },
+  { key: "compactTools", default: true, help: "Offer only core tools when the context window is small." },
+  { key: "projectFacts", default: true, help: "Put the project's languages, test command and toolchains in the system prompt." },
+  { key: "tolerantEdits", default: true, help: "Match edits that differ from the file only in indentation." },
+  { key: "recoveries", default: true, help: "Loop guard, empty-turn nudges and the dropped-tool-call fallback." },
+  { key: "evidence", default: true, help: "Evidence ledger: completion gate (also needs evidenceGate), syntax check after writes, context reset after repeated failures." },
+  { key: "memory", default: true, help: "Persistent memory: recall, lessons and coaching from earlier runs (also needs recall.enabled)." },
+  { key: "extensions", default: true, help: "Plugins, skills and MCP servers." },
+  { key: "parallelTools", default: true, help: "Run consecutive read-only tool calls of one turn concurrently; edits and commands keep their order." },
+  { key: "selfVerify", default: true, help: "Before a run that changed files ends, an independent check judges it and sends the model back, at most selfVerifyRounds times." },
+  { key: "memoryLinks", default: true, help: "Record what each session recalled, learned and changed as links between memories, runs and files (/memory shows them)." },
+  { key: "dream", default: true, help: "Consolidate a session into memory notes: /dream, and when `ah chat` ends in auto mode." },
+] as const;
+export type FeatureKey = (typeof FEATURES)[number]["key"];
+export type FeatureFlags = Record<FeatureKey, boolean>;
+export const featureFlags = (on?: boolean): FeatureFlags => Object.fromEntries(FEATURES.map((f) => [f.key, on ?? f.default])) as FeatureFlags;
+// "Verify itself at most 3 times": the setting can lower the cap, never raise it.
+export const MAX_SELF_VERIFY_ROUNDS = 3;
 
 export interface Preset {
   description?: string;
@@ -123,6 +152,9 @@ export const defaultConfig = (): AhConfig => ({
   shellSandbox: (process.env.AH_SANDBOX as "auto" | "off" | undefined) ?? "auto",
   writablePaths: [],
   presets: {},
+  features: featureFlags(),
+  selfVerifyRounds: MAX_SELF_VERIFY_ROUNDS,
+  dream: { maxNotes: 3 },
 });
 
 function readJson(path: string): Partial<AhConfig> {
@@ -150,6 +182,8 @@ export function loadConfig(cwd = process.cwd()): AhConfig {
     presets: { ...base.presets, ...user.presets, ...project.presets },
     image: { ...base.image, ...user.image, ...project.image },
     recall: { ...base.recall, ...user.recall, ...project.recall },
+    features: { ...base.features, ...user.features, ...project.features },
+    dream: { ...base.dream, ...user.dream, ...project.dream },
   };
   mkdirSync(merged.dataDir, { recursive: true });
   return merged;
@@ -195,6 +229,9 @@ export const SETTINGS: SettingSpec[] = [
   { key: "mcpTools", type: "string", choices: ["auto", "inline", "deferred"], group: "Tools", help: "How MCP tools reach the model: every schema inline, one mcp tool plus an index, or auto." },
   { key: "recall.enabled", type: "boolean", group: "Memory", help: "Recall persistent memories into each task and learn from verified runs." },
   { key: "recall.limit", type: "number", group: "Memory", help: "Memories recalled per task." },
+  { key: "dream.maxNotes", type: "number", group: "Memory", help: "Notes one dream may write to memory." },
+  { key: "selfVerifyRounds", type: "number", group: "Agent", help: `Independent checks a run that changed files may get before it ends (0 = none; capped at ${MAX_SELF_VERIFY_ROUNDS}).` },
+  ...FEATURES.map((f) => ({ key: `features.${f.key}`, type: "boolean" as const, group: "Features", help: `${f.help} Applies to new sessions.` })),
   { key: "runtimes.scan", type: "boolean", group: "Runtimes", help: "Scan local ports for model runtimes (Ollama, llama.cpp, LM Studio, vLLM, ...)." },
   { key: "runtimes.endpoints", type: "list", group: "Runtimes", help: "Extra runtime URLs to probe, e.g. a remote Ollama (one per line)." },
   { key: "telemetry.enabled", type: "boolean", group: "Telemetry", help: "Record runs, turns and tool calls locally (SQLite + JSONL)." },

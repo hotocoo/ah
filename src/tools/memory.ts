@@ -1,3 +1,4 @@
+import { memNode } from "../memory/store.ts";
 import { str, ToolError, type Tool } from "./types.ts";
 
 // memory_search only reads. memory_save persists model-written text into future prompts
@@ -37,7 +38,8 @@ export const memorySaveTool: Tool = {
     const text = str(input, "text");
     if (text.length > 2000) throw new ToolError("memory text is limited to 2000 characters; save the essential fact");
     const scope = input.scope === "global" ? "global" : m.scopes[0]!;
-    const id = m.store.save({ scope, kind: "note", text });
+    const id = m.store.save({ scope, kind: "note", text, sourceRun: m.runId });
+    if (m.runId) m.store.link(m.runId, "learned", memNode(id));
     return { content: `saved memory #${id} (${scope === "global" ? "global" : "workspace"}, unverified note)` };
   },
 };

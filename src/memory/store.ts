@@ -21,6 +21,29 @@ export interface Memory {
 }
 
 export const PRIOR_TRUST: Record<MemoryKind, number> = { lesson: 0.8, note: 0.5, episode: 0.3 };
+// Below this trust a memory is never recalled, and a dream forgets it.
+export const MIN_TRUST = 0.15;
+
+// Memory links: a graph kept as one edge table. Nodes are plain strings: a session or run
+// id, memNode(id), fileNode(path), or a verdict. Edges: session -ran-> run, session -dreamed->
+// memory, run -verdict-> verdict, run -recalled|learned-> memory, run -changed-> file.
+export type LinkRel = "ran" | "verdict" | "recalled" | "learned" | "changed" | "dreamed";
+export const memNode = (id: number) => `mem:${id}`;
+export const fileNode = (path: string) => `file:${path}`;
+const bare = (node: string) => node.slice(node.indexOf(":") + 1);
+
+export interface SessionRun {
+  run: string;
+  verdict: string | null;
+  recalled: Memory[];
+  learned: Memory[];
+  changed: string[];
+}
+export interface SessionMap {
+  session: string;
+  runs: SessionRun[];
+  dreamed: Memory[];
+}
 
 const SCHEMA = `
 PRAGMA journal_mode = WAL;
@@ -43,6 +66,14 @@ END;
 CREATE TRIGGER IF NOT EXISTS memories_ad AFTER DELETE ON memories BEGIN
   INSERT INTO memories_fts(memories_fts, rowid, text) VALUES ('delete', old.id, old.text);
 END;
+CREATE TABLE IF NOT EXISTS links (
+  src TEXT NOT NULL,
+  rel TEXT NOT NULL,
+  dst TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (src, rel, dst)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS links_dst ON links(dst);
 `;
 
 type Row = { id: number; scope: string; kind: MemoryKind; text: string; trust: number; uses: number; wins: number; created_at: number; source_run: string | null };
@@ -84,8 +115,12 @@ export class MemoryStore {
     return Number(r.lastInsertRowid);
   }
 
+  has(scope: string, text: string): boolean {
+    return Boolean(this.db.query("SELECT 1 FROM memories WHERE scope = ? AND text = ?").get(scope, text.trim()));
+  }
+
   // Scopes searched: the workspace plus global. Score = relevance x trust.
-  search(query: string, scopes: string[], limit = 5, minTrust = 0.15): (Memory & { score: number })[] {
+  search(query: string, scopes: string[], limit = 5, minTrust = MIN_TRUST): (Memory & { score: number })[] {
     const q = ftsQuery(query);
     if (!q || !scopes.length) return [];
     const rows = this.db
@@ -108,7 +143,44 @@ export class MemoryStore {
   }
 
   delete(id: number): boolean {
+    this.db.run("DELETE FROM links WHERE dst = ?", [memNode(id)]);
     return this.db.run("DELETE FROM memories WHERE id = ?", [id]).changes > 0;
+  }
+
+  // Forgets what recall already ignores: memories whose trust fell below MIN_TRUST. Returns their text.
+  prune(scopes: string[]): string[] {
+    if (!scopes.length) return [];
+    const rows = this.db.query(`SELECT id, text FROM memories WHERE scope IN (${scopes.map(() => "?").join(",")}) AND trust < ?`).all(...scopes, MIN_TRUST) as { id: number; text: string }[];
+    for (const { id } of rows) this.delete(id);
+    return rows.map((r) => r.text);
+  }
+
+  // Adds one edge (idempotent).
+  link(src: string, rel: LinkRel, dst: string): void {
+    this.db.run("INSERT OR IGNORE INTO links (src, rel, dst, created_at) VALUES (?, ?, ?, ?)", [src, rel, dst, Date.now()]);
+  }
+
+  private out(src: string, rel: LinkRel): string[] {
+    return (this.db.query("SELECT dst FROM links WHERE src = ? AND rel = ? ORDER BY created_at, dst").all(src, rel) as { dst: string }[]).map((r) => r.dst);
+  }
+
+  private memories(nodes: string[]): Memory[] {
+    return nodes.flatMap((n) => {
+      const r = this.db.query("SELECT * FROM memories WHERE id = ?").get(Number(bare(n))) as Row | null;
+      return r ? [toMemory(r)] : [];
+    });
+  }
+
+  // One session's part of the graph: its runs in order, and what each recalled, learned and changed.
+  sessionMap(session: string): SessionMap {
+    const runs = this.out(session, "ran").map((run) => ({
+      run,
+      verdict: this.out(run, "verdict")[0] ?? null,
+      recalled: this.memories(this.out(run, "recalled")),
+      learned: this.memories(this.out(run, "learned")),
+      changed: this.out(run, "changed").map(bare),
+    }));
+    return { session, runs, dreamed: this.memories(this.out(session, "dreamed")) };
   }
 
   // Reconsolidation: every memory recalled into a run moves toward 1 when the run
@@ -125,4 +197,19 @@ export class MemoryStore {
   close(): void {
     this.db.close();
   }
+}
+
+const MEMORY_PREVIEW_CHARS = 120;
+const memoryLine = (label: string, m: Memory) => `  ${label} #${m.id} [${m.kind}, trust ${m.trust.toFixed(2)}] ${m.text.replace(/\s+/g, " ").slice(0, MEMORY_PREVIEW_CHARS)}`;
+
+// The session map as text, for /memory and as dream input.
+export function renderSessionMap(map: SessionMap): string {
+  if (!map.runs.length && !map.dreamed.length) return "nothing recorded for this session yet";
+  const out = [`session ${map.session}: ${map.runs.length} run${map.runs.length === 1 ? "" : "s"}`];
+  for (const r of map.runs) {
+    out.push(`${r.run} ${r.verdict ?? "running"}${r.changed.length ? ` changed ${r.changed.join(", ")}` : ""}`);
+    out.push(...r.recalled.map((m) => memoryLine("recalled", m)), ...r.learned.map((m) => memoryLine("learned", m)));
+  }
+  if (map.dreamed.length) out.push("dreamed", ...map.dreamed.map((m) => memoryLine("noted", m)));
+  return out.join("\n");
 }

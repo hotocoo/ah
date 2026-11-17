@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { buildGraph, outline, symbolReport } from "../tools/graph.ts";
 import { confine } from "../tools/types.ts";
+import { renderDream } from "./dream.ts";
 import type { RunSummary } from "./events.ts";
 import type { Agent } from "./loop.ts";
 import type { Reviewer } from "./review.ts";
@@ -56,6 +57,18 @@ export const COMMANDS: CommandInfo[] = [
     what: "code graph: outline, or a symbol's definitions, callers and calls (no model call)",
     when: "you want to see how code connects before asking for a change",
   },
+  {
+    name: "/memory",
+    usage: "/memory",
+    what: "what this session recalled from memory, learned and changed, run by run (no model call)",
+    when: "you want to review what the agent will remember from this session",
+  },
+  {
+    name: "/dream",
+    usage: "/dream",
+    what: "consolidate this session into memory: forget what lost trust, save a few notes for later sessions",
+    when: "a session taught the agent something about this project worth keeping",
+  },
   { name: "/help", usage: "/help", what: "this list", when: "you forget a command" },
 ];
 
@@ -86,9 +99,13 @@ const wait = (ms: number, signal?: AbortSignal) =>
     signal?.addEventListener("abort", () => (clearTimeout(t), resolve()), { once: true });
   });
 
+const COMMAND_LINE = new RegExp(`^/(${COMMANDS.map((c) => c.name.slice(1)).join("|")})\\b\\s*([\\s\\S]*)$`);
+const NO_MEMORY_MAP = "memory links are off (features.memoryLinks, features.memory and recall.enabled turn them on)";
+const NO_DREAM = "dream cannot run here: it needs memory (recall.enabled, features.memory), features.dream, a run since the last dream, and a mode other than read-only";
+
 // Returns false when the line is not a command (the caller runs it as a task).
 export async function runCommand(line: string, h: CommandHost): Promise<boolean> {
-  const m = /^\/(goal|verify|advisor|loop|graph|help)\b\s*([\s\S]*)$/.exec(line.trim());
+  const m = COMMAND_LINE.exec(line.trim());
   if (!m) return false;
   const [, cmd, rest = ""] = m;
   const arg = rest.trim();
@@ -122,6 +139,14 @@ export async function runCommand(line: string, h: CommandHost): Promise<boolean>
     case "loop":
       await loop(arg, h);
       break;
+    case "memory":
+      h.print(h.agent.memoryMap() ?? NO_MEMORY_MAP);
+      break;
+    case "dream": {
+      const d = await h.agent.dream();
+      h.print(d ? renderDream(d) : NO_DREAM);
+      break;
+    }
     case "graph": {
       // A path (has a slash or names an existing entry) gets an outline; anything else is a symbol.
       const isPath = !arg || arg.includes("/") || existsSync(join(h.root, arg));

@@ -7,7 +7,7 @@ import { coachingHints, renderCoaching } from "../agent/coaching.ts";
 import { mergeParams } from "../providers/provider.ts";
 import { shellPrefix } from "../tools/sandbox.ts";
 import { projectFacts, renderProjectFacts } from "../agent/project.ts";
-import { getPreset, loadConfig, parseModelRef, type AhConfig } from "../config.ts";
+import { getPreset, loadConfig, MAX_SELF_VERIFY_ROUNDS, parseModelRef, type AhConfig, type FeatureFlags } from "../config.ts";
 import type { LocalModelFacts, ModelInfo } from "../core/types.ts";
 import { ModelCatalog } from "../models/catalog.ts";
 import { hubRepoFrom, modelArchFacts, modelCardDefaults } from "../models/hf.ts";
@@ -133,20 +133,9 @@ export function autoSelectModel(env: Environment): string | null {
   return pick ? `${pick.provider}/${pick.id}` : null;
 }
 
-// Harness features that can be switched off, for ablation benchmarks
-// (e.g. "ah" vs a baseline loop without local-model adaptations).
-export interface SessionFeatures {
-  contextSizing?: boolean; // explicit, memory-aware context window + compaction (default on)
-  textToolParsing?: boolean; // recover tool calls written as text (default on)
-  compactTools?: boolean; // compact tool profile for small windows (default on)
-  projectFacts?: boolean; // languages/test command/toolchains in the system prompt (default on)
-  tolerantEdits?: boolean; // indentation-tolerant edit matching (default on)
-  recoveries?: boolean; // loop guard, empty-turn nudges, dropped-tool-call fallback (default on)
-  evidence?: boolean; // completion gate + post-write syntax check (default on)
-  memory?: boolean; // persistent memory recall and lessons (default on; off in benchmarks)
-  extensions?: boolean; // plugins, skills and MCP servers (default on; off in benchmarks)
-  toolProtocol?: "auto" | "native" | "text";
-}
+// Harness features for one session: config "features" < preset < explicit options
+// (bench flags). The list and its defaults live in config.ts (FEATURES).
+export type SessionFeatures = Partial<FeatureFlags> & { toolProtocol?: "auto" | "native" | "text" };
 
 // Context window for a model: runtime-fixed value, a healthy resident allocation, or a
 // memory-aware computed window (persisted per model so Ollama is not reloaded).
@@ -275,9 +264,10 @@ function withSampling(base: GenerationSettings["sampling"], g?: GenerationOverri
 
 export async function createSession(env: Environment, opts: SessionOptions): Promise<Session> {
   const pre = opts.preset ? getPreset(env.cfg, opts.preset) : undefined;
+  const features: SessionFeatures = { ...env.cfg.features, ...(pre?.features as SessionFeatures | undefined), ...opts.features };
   const o: SessionOptions = pre
-    ? { ...opts, model: opts.model || pre.model, mode: opts.mode ?? pre.mode, maxTurns: opts.maxTurns ?? pre.maxTurns, features: { ...(pre.features as SessionFeatures), ...opts.features }, params: pre.params || opts.params ? mergeParams(pre.params ?? {}, opts.params) : undefined }
-    : opts;
+    ? { ...opts, model: opts.model || pre.model, mode: opts.mode ?? pre.mode, maxTurns: opts.maxTurns ?? pre.maxTurns, features, params: pre.params || opts.params ? mergeParams(pre.params ?? {}, opts.params) : undefined }
+    : { ...opts, features };
   // An empty string (e.g. a UI with nothing selected) means "pick for me".
   const modelRef = o.model || env.cfg.defaultModel || autoSelectModel(env);
   if (!modelRef) {
@@ -297,6 +287,7 @@ export async function createSession(env: Environment, opts: SessionOptions): Pro
   const project = projectInfo ? renderProjectFacts(projectInfo) : undefined;
   const testCommand = projectInfo ? projectInfo.testCommand : detectTestCommand(o.root);
   const memory = f.memory !== false && env.memory ? { store: env.memory, scopes: [o.root, "global"] } : undefined;
+  const mode = o.mode ?? env.cfg.permissionMode;
   // Coaching reads past runs, so it follows the memory switch (bench trials stay independent).
   const db = f.memory !== false ? env.telemetry.store?.db : undefined;
   const coaching = db ? renderCoaching(coachingHints(db, provider, model)) : "";
@@ -327,12 +318,12 @@ export async function createSession(env: Environment, opts: SessionOptions): Pro
   const agent = new Agent({
     provider: p,
     model,
-    system: o.system ?? buildSystemPrompt({ root: o.root, model: modelRef, toolNames: tools.specs(o.mode ?? env.cfg.permissionMode, toolContext, compactTools).map((t) => t.name), project, extensions: extensionsPrompt }),
+    system: o.system ?? buildSystemPrompt({ root: o.root, model: modelRef, toolNames: tools.specs(mode, toolContext, compactTools).map((t) => t.name), project, extensions: extensionsPrompt }),
     compactTools,
     toolProtocol,
     tools,
     toolContext,
-    mode: o.mode ?? env.cfg.permissionMode,
+    mode,
     approve: o.approve,
     maxTurns: o.maxTurns ?? env.cfg.maxTurns,
     // Output cap: never more than a quarter of the window for local models.
@@ -360,7 +351,10 @@ export async function createSession(env: Environment, opts: SessionOptions): Pro
     gateRetries: env.cfg.gateRetries,
     resetAfterFailures: f.evidence === false ? 0 : env.cfg.resetAfterFailures,
     testCommand,
-    memory: memory && { ...memory, recallLimit: env.cfg.recall.limit },
+    memory: memory && { ...memory, recallLimit: env.cfg.recall.limit, links: f.memoryLinks !== false },
+    parallelTools: f.parallelTools !== false,
+    selfVerifyRounds: f.selfVerify === false ? 0 : Math.min(env.cfg.selfVerifyRounds, MAX_SELF_VERIFY_ROUNDS),
+    dreamNotes: f.dream === false ? 0 : env.cfg.dream.maxNotes,
   });
   // The advisor tool is offered only when a distinct advisor model is configured (or set with /advisor).
   const reviewer = await resolveReviewer(env, modelRef);

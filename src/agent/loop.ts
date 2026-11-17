@@ -9,7 +9,8 @@ import { COMPACTION_PROMPT, elideOldToolResults, estimateTokens, renderTranscrip
 import type { AgentEvent, AgentEventHandler, RunOutcome, RunSummary } from "./events.ts";
 import { mentionedFiles } from "./mentions.ts";
 import { EvidenceLedger } from "./evidence.ts";
-import type { MemoryStore } from "../memory/store.ts";
+import { fileNode, memNode, renderSessionMap, type MemoryStore } from "../memory/store.ts";
+import { dream, type DreamResult } from "./dream.ts";
 import { advise, judge, type Judgement, type Reviewer } from "./review.ts";
 
 export interface AgentOptions {
@@ -52,12 +53,19 @@ export interface AgentOptions {
   gateRetries?: number;
   // Persistent memory: recalled into each request, written from verified lessons,
   // reinforced by run verdicts. scopes[0] is where new memories are written.
-  memory?: { store: MemoryStore; scopes: string[]; recallLimit?: number };
+  // links: also record what each run recalled, learned and changed (memory links).
+  memory?: { store: MemoryStore; scopes: string[]; recallLimit?: number; links?: boolean };
   // Episodic reset: after this many consecutive failed actions, rebuild the context from
   // the task and harness evidence (D31). 0 disables.
   resetAfterFailures?: number;
   // Second-opinion model for the advisor, /verify and the goal judge (default: this model).
   reviewer?: Reviewer;
+  // Run consecutive read-only tool calls of one turn concurrently (default on).
+  parallelTools?: boolean;
+  // Self-verify: independent checks a run that changed files may get before it ends (0 or unset: none).
+  selfVerifyRounds?: number;
+  // Dream: notes one consolidation may write to memory (0 or unset: no dreaming).
+  dreamNotes?: number;
 }
 
 const sleep = (ms: number, signal?: AbortSignal) =>
@@ -174,12 +182,37 @@ export class Agent {
   }
 
   // Independent verification of a criterion (default: the last task) against the workspace.
-  async verify(criterion?: string): Promise<Judgement> {
+  // runCheck false judges from the diff alone (no test command run).
+  async verify(criterion?: string, runCheck = true): Promise<Judgement> {
     const what = criterion ?? this.goal ?? this.task;
     if (!what.trim()) return { met: false, reason: "nothing to verify: no task has run in this session" };
-    const j = await judge(this.reviewer(), this.reviewContext(), what, { toolContext: this.o.toolContext, testCommand: this.o.testCommand }, this.o.signal);
+    const j = await judge(this.reviewer(), this.reviewContext(), what, { toolContext: this.o.toolContext, testCommand: runCheck ? this.o.testCommand : null }, this.o.signal);
     this.emit({ type: "review", runId: this.runId, turn: this.turn, kind: "verify", text: j.reason, met: j.met, t: Date.now() });
     return j;
+  }
+
+  // Dream: consolidate this session into memory notes (dream.ts). Null when it cannot run
+  // here: no memory, dreaming off, read-only mode (it writes), or no run since the last dream.
+  get canDream(): boolean {
+    return Boolean(this.o.memory && this.o.dreamNotes && this.o.mode !== "read-only" && this.runCount > this.dreamtAt);
+  }
+  private dreamtAt = 0; // runCount at the last dream: nothing new to consolidate until another run
+  async dream(): Promise<DreamResult | null> {
+    const m = this.o.memory;
+    if (!m || !this.canDream) return null;
+    const c = this.reviewContext();
+    this.dreamtAt = this.runCount;
+    return dream(this.reviewer(), m.store, { session: this.sessionId, scope: m.scopes[0]!, transcript: c.transcript, evidence: c.evidence, maxNotes: this.o.dreamNotes!, links: Boolean(m.links) }, this.o.signal);
+  }
+
+  // What this session recalled, learned and changed, from the memory links.
+  memoryMap(): string | null {
+    const m = this.o.memory;
+    return m?.links ? renderSessionMap(m.store.sessionMap(this.sessionId)) : null;
+  }
+
+  get mode(): PermissionMode {
+    return this.o.mode;
   }
 
   private emit(e: AgentEvent) {
@@ -204,6 +237,7 @@ export class Agent {
     this.emit({ type: "run_start", runId: this.runId, sessionId: this.sessionId, model: this.o.model, provider: this.o.provider.key, prompt: promptText, t: Date.now() });
     // Recalled memory rides on the user message, not the system prompt, so the cached
     // system prefix stays byte-stable (D4).
+    if (this.o.toolContext.memory) this.o.toolContext.memory.runId = this.o.memory?.links ? this.runId : undefined;
     const recalled = this.recall(promptText);
     const attached = mentionedFiles(this.o.toolContext.root, promptText);
     for (const a of attached) this.o.toolContext.readFiles.add(a.abs);
@@ -224,6 +258,7 @@ export class Agent {
     let nudges = 0;
     let gated = 0;
     let cutoffs = 0;
+    let verified = 0;
 
     try {
       while (true) {
@@ -345,6 +380,27 @@ export class Agent {
           this.messages.push({ role: "user", content: [{ type: "text", text: "[ah] Your reply was cut off at the output limit. Think less per turn: take the next concrete step with a tool now (write or run code), then continue." }] });
           continue;
         }
+        // Self-verify: the model wants to finish a run that changed files. An independent check
+        // (fresh context, the diff, and in auto mode the tests re-run) decides, at most
+        // selfVerifyRounds times. After the last one the model gets the reasons once more and
+        // the run ends at its next stop. A session goal has its own gate, below.
+        const rounds = this.o.selfVerifyRounds ?? 0;
+        if (!calls.length && !this.goal && res.stopReason !== "max_tokens" && this.changed.size && verified < rounds) {
+          verified++;
+          // A reviewer that fails or gives no verdict is no judgement: the run ends as it would have without the check.
+          const j = await this.verify(this.task, this.o.mode === "auto").catch((err: Error): Judgement => {
+            if (this.o.signal?.aborted) throw err;
+            return { met: false, noVerdict: true, reason: `the check itself failed: ${err.message}` };
+          });
+          if (j.noVerdict) this.emit({ type: "notice", runId: this.runId, turn: this.turn, text: `self-verify: no verdict (${j.reason.slice(0, 200)}); finishing without it`, t: Date.now() });
+          else if (!j.met && !j.blocked) {
+            const last = verified >= rounds;
+            if (last) this.emit({ type: "notice", runId: this.runId, turn: this.turn, text: `self-verify: still not met after ${verified} independent checks: ${j.reason}`, t: Date.now() });
+            this.messages.push({ role: "user", content: [{ type: "text", text: `[ah] An independent check says the task is not done: ${j.reason}\n\nFix that and re-run the check.${last ? " This was the last independent check: say in your final reply what still does not hold." : ""}` }] });
+            continue;
+          }
+        }
+
         // Goal gate: the model wants to stop; an independent judge decides whether the goal holds.
         if (!calls.length && this.goal && res.stopReason !== "max_tokens") {
           const j = await this.verify(this.goal);
@@ -577,12 +633,18 @@ export class Agent {
     return blocks;
   }
 
-  // Read-only calls in the same turn run concurrently; any write forces sequential order.
+  // One turn may carry several calls. Consecutive read-only calls run concurrently; a write
+  // (edit, bash, run_tests) runs alone, in call order, so the evidence ledger sees edits and
+  // checks in the order the model issued them.
   private async runTools(calls: ToolCallBlock[]): Promise<ContentBlock[]> {
-    const allReadOnly = calls.every((c) => this.o.tools.get(c.name)?.readOnly);
-    const results = allReadOnly
-      ? await Promise.all(calls.map((c) => this.runOneTool(c)))
-      : await calls.reduce<Promise<ContentBlock[][]>>(async (acc, c) => [...(await acc), await this.runOneTool(c)], Promise.resolve([]));
+    const readOnly = (c: ToolCallBlock) => this.o.parallelTools !== false && Boolean(this.o.tools.get(c.name)?.readOnly);
+    const results: ContentBlock[][] = [];
+    for (let i = 0; i < calls.length; ) {
+      let end = i + 1;
+      if (readOnly(calls[i]!)) while (end < calls.length && readOnly(calls[end]!)) end++;
+      results.push(...(await Promise.all(calls.slice(i, end).map((c) => this.runOneTool(c)))));
+      i = end;
+    }
     // Tool results first (provider requirement), then any images.
     const flat = results.flat();
     return [...flat.filter((b) => b.type === "tool_result"), ...flat.filter((b) => b.type !== "tool_result")];
@@ -596,6 +658,7 @@ export class Agent {
     if (!m) return { block: null, ids: [] };
     const hits = m.store.search(prompt, m.scopes, m.recallLimit ?? 5);
     if (!hits.length) return { block: null, ids: [] };
+    if (m.links) for (const h of hits) m.store.link(this.runId, "recalled", memNode(h.id));
     this.emit({ type: "memory_recall", runId: this.runId, turn: this.turn, memories: hits.map((h) => ({ id: h.id, kind: h.kind, trust: h.trust, text: h.text.slice(0, 300) })), t: Date.now() });
     const lines = hits.map((h) => `- [${h.kind}, trust ${h.trust.toFixed(2)}] ${h.text}`);
     return {
@@ -609,7 +672,13 @@ export class Agent {
     const m = this.o.memory;
     if (m) {
       try {
-        for (const l of lessons) m.store.save({ scope: m.scopes[0]!, kind: "lesson", text: l.text, sourceRun: this.runId });
+        const learned = lessons.map((l) => m.store.save({ scope: m.scopes[0]!, kind: "lesson", text: l.text, sourceRun: this.runId }));
+        if (m.links) {
+          m.store.link(this.sessionId, "ran", this.runId);
+          m.store.link(this.runId, "verdict", verdict);
+          for (const id of learned) m.store.link(this.runId, "learned", memNode(id));
+          for (const f of this.changed) m.store.link(this.runId, "changed", fileNode(f));
+        }
         if (recalled.length) m.store.reinforce(recalled, verdict === "verified" ? "verified" : verdict === "failed" ? "failed" : "unverified");
       } catch {
         /* memory is best-effort */

@@ -26,6 +26,10 @@
 - An edit miss names the first differing line (D54); models and command arguments are picked, not typed, in the web app and with Tab in `ah chat` (D55); Models tab starts a llama.cpp router over GGUF files on disk (D56); a failing test the model wrote is flagged as possibly wrong (D57); compute, don't estimate (D58).
 - Desktop release artifacts: macOS `.dmg` with a launcher app, Windows `.zip` with `ah.exe`, Linux binaries (`bun run release`, D49). Commands explain when to use them, and chat suggests the next one (D50).
 
+## Done 2026-11-17
+
+- Every harness feature is a config switch (`features.*`, D60); mixed tool batches run their reads concurrently (D61); self-verify, at most 3 independent checks per run (D62); memory links and `/memory` (D63); `/dream` (D64). None measured on a real model yet.
+
 ## Next
 
 0. Settle ah vs dsh: point dsh at the same model and run more trials; run the 27B on the whole horizon suite with 3+ trials.

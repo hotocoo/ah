@@ -340,3 +340,40 @@ Two more robustness features came out of these runs: project facts in the system
 - **Found by:** the two `ts-write-tests` timeouts at `246e7e9` (37 and 44 turns, 600 s each). 7 and 8 of about 40 tool calls were re-reads answered by D52's pointer; the model kept asking for a file whose earlier copy was many results back, got "it is above" each time, and moved on without the content.
 - **Chosen:** the pointer answers a repeat only when the same lines were read, unchanged, within the last 3 reads. An older repeat returns the content again: a small model re-reads because the old copy has faded, and refusing it costs a turn without saving the context that turn needed.
 - **Measured:** core suite at `a906755`: `ts-write-tests` 3/5 (2/5 at `246e7e9`, 4/5 at `9700548`), overall 21/40; within noise at 5 trials.
+
+## D60. Every harness feature is a switch
+- **Asked for:** all features togglable.
+- **Found:** the switches existed only as bench ablation flags (`SessionFeatures`); a user could not turn one off, and a session without a preset ignored them unless the caller passed them.
+- **Chosen:** one list (`FEATURES` in `config.ts`: key, default, help). The config defaults, the Settings entries (`features.*`, group Features) and the bench `--baseline` all-off set are derived from it. A session merges config, then preset, then explicit options. `features.evidence` and `evidenceGate`, and `features.memory` and `recall.enabled`, are ANDed (the help text says so).
+- **Not built:** flipping a feature inside a running session; a change applies to the next session.
+
+## D61. Reads in a mixed batch run together
+- **Asked for:** several reads and commands in one turn.
+- **Found:** models already do this (`~/.ah/events`, 2026-09-25/26: 885 of 6,433 model responses carried 2 or more calls, 104 carried 4 or more). The loop ran a batch concurrently only when every call was read-only; one edit or `bash` in the batch made all of it sequential.
+- **Chosen:** consecutive read-only calls run concurrently; a write runs alone, in call order. Results keep call order. `bash` and `run_tests` are never concurrent with anything: the evidence ledger depends on the order of edits and checks. The prompt line now asks for batching of known calls, not only read-only lookups. `features.parallelTools` off runs every call in turn.
+- **Rejected:** sending `parallel_tool_calls` to OpenAI-compatible servers (not checked against each runtime; `params` can set it); concurrent shell commands.
+- **Not yet measured** on a real model (prompt line and batch sizes).
+
+## D62. Self-verify, at most three times
+- **Asked for:** a loop in which the harness verifies its own work, at most 3 times.
+- **Found:** the evidence gate re-asks while a check fails (D43) and `/goal` has an independent judge, but a plain run that changed files ended on the model's word once a check had passed.
+- **Chosen:** when the model wants to stop and the run changed files, the D38 judge (fresh context, diff, test command re-run) decides. NOT MET sends the model back with the reasons. `selfVerifyRounds` (default 3) is capped at 3 in code. After the last check the model is told once more, a notice records that the task was still not met, and the run ends at its next stop. Skipped when a goal is set (the goal gate judges) and when nothing changed. Outside `auto` mode the judge reads the diff only, so no command runs without approval.
+- **No verdict is not a verdict:** a reviewer error, or a reply without a MET / NOT MET / BLOCKED line, ends the run as it would have ended without the check, with a notice. It never fails the run and never sends the model back.
+- **`/loop`:** a self-paced `/loop` still judges after each run to decide whether to repeat, so with self-verify on a looped task gets up to 3 checks inside each run plus the loop's own. The cap of 3 is per run.
+- **Bench:** off unless `--self-verify`: the judge re-runs the test command (timeout at least 300 s) inside the task's time limit, and earlier runs did not have it. The report records the effective features.
+- **Not yet measured** on a real model. A small model judging itself can answer NOT MET wrongly (compare D57); the cap bounds the cost at three extra rounds.
+
+## D63. Memory links
+- **Asked for:** a very light graph over long-term memory, reviewable per session.
+- **Chosen:** one edge table (`links`: src, rel, dst) in `memory.sqlite`; nodes are plain strings. Edges: session `ran` run, run `verdict` verdict, run `recalled` / `learned` memory, run `changed` file, session `dreamed` memory. Written where the agent already touches memory (recall, settle, `memory_save`, dream), so it works with telemetry off. `/memory` prints the session's map without a model call. Deleting a memory deletes its edges. `features.memoryLinks` off writes nothing.
+- **Named** "memory links" and `/memory`: `graph` is the code graph and `cfg.memory` is the GPU memory plan.
+- **Rejected:** deriving the map from telemetry events (telemetry can be off and lives in another database); embeddings; using the edges to widen recall (no evidence yet that it helps; the table allows it later).
+
+## D64. Dream
+- **Asked for:** the harness dreams to improve itself.
+- **Chosen:** `/dream`, and automatically when `ah chat` ends in `auto` mode after at least one run. One model call (the advisor model when set), no tools. First it deletes memories whose trust fell below the recall floor (0.15): recall already ignores them, and the output lists their text. Then the session map (D63), the evidence ledger and the transcript tail are distilled into at most `dream.maxNotes` (3) lines, saved as workspace notes and linked to the session.
+- **Trust:** dream output is model-written, so it is a `note` (prior trust 0.5, recalled as an unverified claim), never a `lesson` and never global. It earns or loses trust through the verdicts of runs that recall it, like any note. It does not run in read-only mode, and by itself only in `auto` mode, because it writes into future prompts.
+- **Once per new work:** a dream needs a run since the last one, repeats within a reply are dropped, and a note memory already holds is not reported as saved. End of input (Ctrl-D, a closed pipe) now ends `ah chat` like `/exit`, so the exit dream and the telemetry flush run.
+- **Checked end to end** (2026-11-17, real `ah chat`, throwaway `AH_HOME`, mock model): a task, `/memory`, `/dream`, a second task, end of input. The map, the notes, the `links` rows and the exit dream all appeared. The mock echoes its prompt, so this shows the wiring, not note quality.
+- **Not built:** dreaming after `ah run` or in the web console without `/dream` (a console session has no end); bench trials have no memory, so no dream.
+- **Not yet measured** on a real model.

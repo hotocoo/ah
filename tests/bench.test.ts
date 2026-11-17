@@ -212,5 +212,5 @@ describe("external harness (--agent-cmd)", () => {
     const withStats = await runBench({ env, model: "external/test", tasks, trials: 1, outDir: out, benchRunId: "t", agentCmd: "true", agentStats: `echo noise; echo '{"turns":7,"toolCalls":9,"toolErrors":1,"inputTokens":1200,"outputTokens":80}'` });
     expect(withStats.results[0]!).toMatchObject({ measured: true, turns: 7, toolCalls: 9, toolErrors: 1, usage: { inputTokens: 1200, outputTokens: 80 } });
     rmSync(out, { recursive: true, force: true });
-  });
+  }, 120_000); // four graded trials, each running the hidden tests: over bun's 5 s default on a loaded machine
 });

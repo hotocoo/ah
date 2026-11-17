@@ -8,6 +8,7 @@ import { sampleHardware } from "../runtimes/hardware.ts";
 import { bold, cyan, dim, green, red, terminalRenderer, yellow } from "./render.ts";
 import type { ApprovalFn } from "../tools/types.ts";
 import { COMMAND_HELP, COMMANDS, runCommand, suggestNext } from "../agent/commands.ts";
+import { renderDream } from "../agent/dream.ts";
 import { findFiles } from "../server/server.ts";
 
 export const VERSION = "0.1.0";
@@ -143,8 +144,12 @@ async function cmdRun(argv: string[], interactive: boolean): Promise<number> {
     code = r.outcome === "completed" ? 0 : 1;
   } else {
     const rl = createInterface({ input: process.stdin, output: process.stderr, completer: (line: string) => complete(line, env, root) });
+    // End of input (Ctrl-D, a closed pipe) ends the chat like /exit, so the exit steps below still run.
+    const closed = new Promise<null>((resolve) => rl.once("close", () => resolve(null)));
     for (;;) {
-      const line = (await rl.question(bold("\n› "))).trim();
+      const asked = await Promise.race([rl.question(bold("\n› ")).catch(() => null), closed]);
+      if (asked === null) break;
+      const line = asked.trim();
       if (!line) continue;
       if (line === "/exit" || line === "/quit") break;
       const host = { agent: s.agent, root, run: (p: string) => s.agent.run(p), print: (t: string) => process.stdout.write(`${t}\n`), signal: ac.signal, resolveModel: (ref: string) => resolveReviewer(env, s.modelRef, ref) };
@@ -154,6 +159,12 @@ async function cmdRun(argv: string[], interactive: boolean): Promise<number> {
       }
     }
     rl.close();
+    // Dream on the way out. Auto mode only: it writes memory notes without asking.
+    if (s.agent.mode === "auto" && s.agent.canDream) {
+      process.stderr.write(dim("  consolidating this session into memory (Ctrl-C skips)\n"));
+      const d = await s.agent.dream().catch(() => null);
+      if (d) process.stdout.write(`${renderDream(d)}\n`);
+    }
   }
   await env.telemetry.flush();
   return code;

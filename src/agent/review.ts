@@ -23,6 +23,7 @@ export interface ReviewContext {
 export interface Judgement {
   met: boolean;
   blocked?: boolean; // cannot progress without the user (a decision, credentials, missing resource)
+  noVerdict?: boolean; // the reviewer's reply had no MET / NOT MET / BLOCKED line: no judgement either way
   reason: string;
   check?: { command: string; passed: boolean };
 }
@@ -32,10 +33,10 @@ const ADVISOR_SYSTEM = `You are a senior engineer advising a coding agent mid-ta
 const JUDGE_SYSTEM = `You are an independent verifier. Decide whether a coding goal is actually met, from the evidence given: check output, the diff, and the agent's transcript. Do not trust the agent's claims of success; only what the diff and check output show. Answer on the first line with exactly MET, NOT MET or BLOCKED. BLOCKED only when the agent cannot make progress without the user (a decision, credentials, a missing external resource). Then, unless MET, say what is missing, wrong or needed, concretely (file, behaviour), in under 150 words.`;
 
 // Keep the end of a long text: recent work matters most.
-const tail = (s: string, max: number) => (s.length > max ? `[... ${s.length - max} earlier characters omitted]\n${s.slice(-max)}` : s);
+export const tail = (s: string, max: number) => (s.length > max ? `[... ${s.length - max} earlier characters omitted]\n${s.slice(-max)}` : s);
 
 // ≈3 characters per token, and at most half the reviewer's window for the material.
-const budget = (r: Reviewer) => Math.floor((r.contextWindow ?? 32_768) * 1.5);
+export const budget = (r: Reviewer) => Math.floor((r.contextWindow ?? 32_768) * 1.5);
 
 export async function ask(r: Reviewer, system: string, prompt: string, signal?: AbortSignal): Promise<string> {
   let text = "";
@@ -68,5 +69,5 @@ export async function judge(r: Reviewer, c: ReviewContext, criterion: string, ws
   const said = /^\W*(NOT\s+MET|MET|BLOCKED)\b/i.exec(verdict)?.[1]?.toUpperCase().replace(/\s+/, " ");
   const reason = verdict.replace(/^\W*(NOT\s+MET|MET|BLOCKED)\b[:.\s-]*/i, "").trim();
   if (check && !check.passed) return { met: false, reason: `\`${check.command}\` fails. ${reason}`.trim(), check };
-  return { met: said === "MET", ...(said === "BLOCKED" ? { blocked: true } : {}), reason: said ? reason || "(no reason given)" : `verifier gave no MET/NOT MET verdict: ${verdict.slice(0, 300)}`, check };
+  return { met: said === "MET", ...(said === "BLOCKED" ? { blocked: true } : {}), ...(said ? {} : { noVerdict: true }), reason: said ? reason || "(no reason given)" : `verifier gave no MET/NOT MET verdict: ${verdict.slice(0, 300)}`, check };
 }

@@ -68,6 +68,8 @@ Chat commands (`ah chat` and the web console; Tab in `ah chat` completes them an
 | `/advisor [model\|off]` | like Claude Code: sets a stronger advisor model, and the agent calls the `advisor` tool on its own when stuck or before finishing. `advisorModel` in config sets one for every session; no argument shows the current one |
 | `/loop [30s\|5m\|1h] [Nx] <task>` | repeat a task on an interval, or back to back until the judge says done |
 | `/graph [symbol\|path]` | code graph without a model call: outline, or a symbol's definitions, callers and calls (also the agent's `graph` tool) |
+| `/memory` | what this session recalled from memory, learned and changed, run by run (memory links; no model call) |
+| `/dream` | consolidate the session into memory: forget what lost trust, save a few notes for later sessions (also runs when `ah chat` ends in auto mode) |
 
 ### Web app
 

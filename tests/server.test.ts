@@ -282,6 +282,20 @@ describe("settings API", () => {
     const bad = await fetch(`${base}/api/config`, { method: "PUT", headers: h, body: JSON.stringify({ text: "{nope" }) });
     expect(bad.status).toBe(400);
   });
+
+  test("a feature switched off on the page is written nested and read by the next session; clearing restores the default", async () => {
+    const { createSession } = await import("../src/app/session.ts");
+    const set = async (key: string, value: unknown) => (await (await fetch(`${base}/api/config`, { method: "POST", headers: h, body: JSON.stringify({ key, value }) })).json()) as { fields: { key: string; group: string; value: unknown }[] };
+    const rounds = async () => ((await createSession(srv.env, { root, model: "mock/scripted", features: { extensions: false } })).agent as unknown as { o: { selfVerifyRounds: number } }).o.selfVerifyRounds;
+    expect(await rounds()).toBe(3);
+    const d = await set("features.selfVerify", false);
+    expect(JSON.parse(readFileSync(join(home, "config.json"), "utf8")).features).toEqual({ selfVerify: false });
+    expect(d.fields.filter((f) => f.group === "Features").length).toBe(Object.keys(srv.env.cfg.features).length);
+    expect(srv.env.cfg.features).toMatchObject({ selfVerify: false, dream: true });
+    expect(await rounds()).toBe(0);
+    await set("features.selfVerify", null);
+    expect(await rounds()).toBe(3);
+  });
 });
 
 test("template switches from the page are plain identifiers with scalar values", async () => {

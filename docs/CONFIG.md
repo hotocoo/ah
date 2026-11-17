@@ -81,3 +81,34 @@ Fields: `model`, `mode` (`ask` / `auto` / `read-only`), `maxTurns`, `instruction
 **Appearance (web app, System tab or ⌘K).** Theme: system, light or dark. Accent: six presets or any custom colour. Its lightness is clamped per theme, so buttons, focus rings, selection and charts keep their contrast. An uploaded wallpaper (PNG, JPEG, WebP, GIF or AVIF; at most 12 MB; the type is checked from magic bytes, not the file name) sits under the UI with adjustable opacity, blur and dim. Settings live in `~/.ah/appearance.json` and the image in `~/.ah/wallpaper.img`. Both routes need the page token; the page shows the image from a `blob:` URL.
 
 Plugins live in `~/.ah/plugins/<name>/plugin.json`: `{ "name", "description", "mcpServers", "instructions": "text or file.md", "tools": "tools.ts", "skills": "skills" }`. A tool module exports `tools: Tool[]` (see `src/tools/types.ts`). Skills are `<dir>/<name>/SKILL.md` with `name` and `description` frontmatter.
+
+## Features
+
+Every harness feature has a switch under `"features"` (all default `true`; Settings lists them under Features). A session reads them when it is created: config, then the preset's `features`, then explicit options (bench flags). Changing one applies to new sessions.
+
+```jsonc
+{
+  "features": {
+    "contextSizing": true,    // size the context window to the model and free memory; compact when it fills
+    "textToolParsing": true,  // recover tool calls a model wrote as text
+    "compactTools": true,     // only core tools when the window is small
+    "projectFacts": true,     // languages, test command and toolchains in the system prompt
+    "tolerantEdits": true,    // match edits that differ only in indentation
+    "recoveries": true,       // loop guard, empty-turn nudges, dropped-tool-call fallback
+    "evidence": true,         // evidence ledger: completion gate (also needs evidenceGate), syntax check, context reset
+    "memory": true,           // recall, lessons and coaching (also needs recall.enabled)
+    "extensions": true,       // plugins, skills and MCP servers
+    "parallelTools": true,    // consecutive read-only calls of one turn run concurrently
+    "selfVerify": true,       // independent check before a run that changed files ends
+    "memoryLinks": true,      // record what each session recalled, learned and changed (/memory)
+    "dream": true             // /dream, and a dream when `ah chat` ends in auto mode
+  },
+  "selfVerifyRounds": 3,      // independent checks per run; 0 = none; values above 3 are capped at 3
+  "dream": { "maxNotes": 3 }  // notes one dream may write
+}
+```
+
+- **Several calls per turn.** A model may issue any number of tool calls in one turn. Consecutive read-only calls (`read_file`, `grep`, `glob`, `graph`, ...) run concurrently; an edit, `bash` or `run_tests` runs alone, in the order written, so edits and checks are recorded in order.
+- **Self-verify.** When the model wants to finish a run that changed files, a fresh-context judge (the `advisorModel`, else the session's model) reads the diff and, in `auto` mode, re-runs the test command. NOT MET sends the model back with the reasons, at most `selfVerifyRounds` times; after the last check the run ends at the model's next stop and a notice says the task was still not met. Outside `auto` mode the judge reads the diff only (no command runs without approval). `ah bench` leaves it off unless `--self-verify` is passed.
+- **Memory links.** `~/.ah/memory.sqlite` also holds an edge table: session to run, run to verdict, run to the memories it recalled and learned, run to the files it changed. `/memory` prints the current session's part. Deleting a memory removes its edges.
+- **Dream.** One model call, no tools: memories whose trust fell below the recall floor are deleted, then the session map, evidence and transcript are distilled into at most `dream.maxNotes` workspace notes (kind `note`, recalled as unverified claims). Never runs in read-only mode; runs by itself only when `ah chat` ends in `auto` mode.

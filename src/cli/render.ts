@@ -99,6 +99,9 @@ export function terminalRenderer(opts: { verbose?: boolean; json?: boolean } = {
         if (e.kind === "verify") err((e.met ? green : yellow)(`  ✓ verify: ${e.met ? "met" : "not met"}`));
         else err(dim(`  ✦ advisor: ${e.text.split("\n")[0]!.slice(0, 160)}`));
         break;
+      case "notice":
+        err(yellow(`  ! ${e.text}`));
+        break;
       case "evidence_gate":
         err(yellow(`  ⚑ ${e.lastFailed ? "last check failed" : "no check passed"} after changing ${e.files.join(", ")}; asking to verify`));
         break;

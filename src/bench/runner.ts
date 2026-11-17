@@ -45,6 +45,10 @@ export interface TrialResult {
   error?: string;
 }
 
+// Trials must be independent and comparable: no memory (so no links and no dream), no user
+// extensions. Self-verify re-runs the test command inside the task's time limit, so it is opt-in.
+export const benchFeatures = (f?: SessionFeatures): SessionFeatures => ({ ...f, memory: false, extensions: false, selfVerify: f?.selfVerify ?? false });
+
 export interface BenchRunOptions {
   env: Environment;
   model: string;
@@ -140,8 +144,7 @@ export async function runTrial(o: BenchRunOptions, task: BenchTask, trial: numbe
     maxTurns: o.noTurnLimit ? Number.POSITIVE_INFINITY : task.limits.maxTurns,
     budgetUsd: task.limits.maxCostUsd,
     signal,
-    // Trials must be independent and comparable: no memory, no user extensions.
-    features: { ...o.features, memory: false, extensions: false },
+    features: benchFeatures(o.features),
     toolContextExtras: { computer: "off" },
     onEvent: (e) => {
       if (e.type === "tool_calls_recovered") recovered += e.count;
@@ -300,7 +303,7 @@ export async function runBench(o: BenchRunOptions): Promise<BenchRun> {
     startedAt,
     finishedAt: new Date().toISOString(),
     trials: o.trials,
-    features: o.features ?? {},
+    features: benchFeatures(o.features),
     ...(o.agentCmd ? { agentCmd: o.agentCmd } : {}),
     ...(o.noTurnLimit ? { noTurnLimit: true } : {}),
     hardware,

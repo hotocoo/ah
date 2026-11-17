@@ -41,7 +41,8 @@ export interface ToolContext {
   // Desktop control: off (tools hidden), ask (every action approved), auto.
   computer?: "off" | "ask" | "auto";
   // Persistent memory; scopes[0] is where new memories are written.
-  memory?: { store: MemoryStore; scopes: string[] };
+  // runId: the current run, set by the agent when memory links are on, so a saved note is linked to it.
+  memory?: { store: MemoryStore; scopes: string[]; runId?: string };
   // Second opinion from the configured advisor model (set only when one is configured).
   advise?: (question?: string) => Promise<string>;
 }
