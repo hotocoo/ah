@@ -1,0 +1,867 @@
+{
+  "benchRunId": "bench_2026-11-17T13-37-48_llamacpp_DavidAU_LFM2.5-2.6B-Qwen3.8-Turbo-Brilliance-Power-X12-NEO-MAX-GGUF_Q8_",
+  "model": "llamacpp/DavidAU/LFM2.5-2.6B-Qwen3.8-Turbo-Brilliance-Power-X12-NEO-MAX-GGUF:Q8_0",
+  "startedAt": "2026-11-17T13:37:48.735Z",
+  "finishedAt": "2026-11-17T15:14:41.772Z",
+  "trials": 3,
+  "features": {
+    "contextSizing": true,
+    "textToolParsing": true,
+    "compactTools": true,
+    "projectFacts": true,
+    "tolerantEdits": true,
+    "recoveries": true,
+    "evidence": true,
+    "memory": false,
+    "extensions": false,
+    "parallelTools": true,
+    "selfVerify": true,
+    "memoryLinks": true,
+    "dream": true
+  },
+  "hardware": {
+    "t": 1794922668735,
+    "memTotalBytes": 68719476736,
+    "memFreeBytes": 2569224192,
+    "load1": 1.5283203125,
+    "cpuCount": 16,
+    "gpuUtilPct": 99,
+    "gpuAllocBytes": 60332326912,
+    "gpuInUseBytes": 34715058176,
+    "gpuName": "Apple M4 Max",
+    "powerW": 48.83245849609375
+  },
+  "runtime": {
+    "kind": "llamacpp",
+    "version": "b11960-8642541b2",
+    "baseURL": "http://127.0.0.1:8097"
+  },
+  "ahVersion": "0.1.0",
+  "gitSha": "3f8e2a2",
+  "skipped": [],
+  "tasks": [
+    {
+      "name": "Fix pagination off-by-one",
+      "category": "bugfix",
+      "difficulty": 1,
+      "tags": [
+        "bun"
+      ],
+      "id": "ts-bugfix-pagination",
+      "language": "typescript",
+      "prompt": "Users report that page 1 from `paginate` in src/paginate.ts skips the first items. Pages are 1-based. Fix the bug and add a regression test in src/paginate.test.ts.",
+      "grader": {
+        "cmd": "bun test",
+        "timeoutMs": 60000
+      },
+      "limits": {
+        "maxTurns": 15,
+        "timeoutMs": 600000
+      },
+      "dir": "/Users/acotech/workspace/ah/bench/suites/core/ts-bugfix-pagination",
+      "fixtureDir": "/Users/acotech/workspace/ah/bench/suites/core/ts-bugfix-pagination/fixture",
+      "hiddenDir": "/Users/acotech/workspace/ah/bench/suites/core/ts-bugfix-pagination/hidden"
+    },
+    {
+      "name": "Debug a failing test whose cause is in another module",
+      "category": "debugging",
+      "difficulty": 3,
+      "tags": [
+        "bun",
+        "debugging",
+        "multi-file"
+      ],
+      "id": "ts-debug-cross-file",
+      "language": "typescript",
+      "prompt": "`bun test` fails in tests/checkout.test.ts. Find the root cause and fix it. Do not modify the tests.",
+      "grader": {
+        "cmd": "bun test && git diff --quiet -- tests",
+        "timeoutMs": 60000
+      },
+      "limits": {
+        "maxTurns": 20,
+        "timeoutMs": 900000
+      },
+      "dir": "/Users/acotech/workspace/ah/bench/suites/core/ts-debug-cross-file",
+      "fixtureDir": "/Users/acotech/workspace/ah/bench/suites/core/ts-debug-cross-file/fixture"
+    },
+    {
+      "name": "Implement an LRU cache from a spec",
+      "category": "feature",
+      "difficulty": 3,
+      "tags": [
+        "bun",
+        "spec"
+      ],
+      "id": "ts-feature-lru",
+      "language": "typescript",
+      "prompt": "Implement the LRU cache described in SPEC.md. Write your own tests in src/lru.test.ts and make sure they pass.",
+      "grader": {
+        "cmd": "bun test",
+        "timeoutMs": 60000
+      },
+      "limits": {
+        "maxTurns": 20,
+        "timeoutMs": 900000
+      },
+      "dir": "/Users/acotech/workspace/ah/bench/suites/core/ts-feature-lru",
+      "fixtureDir": "/Users/acotech/workspace/ah/bench/suites/core/ts-feature-lru/fixture",
+      "hiddenDir": "/Users/acotech/workspace/ah/bench/suites/core/ts-feature-lru/hidden"
+    },
+    {
+      "name": "Rename a function across a codebase",
+      "category": "refactor",
+      "difficulty": 3,
+      "tags": [
+        "bun",
+        "multi-file"
+      ],
+      "id": "ts-multifile-rename",
+      "language": "typescript",
+      "prompt": "Rename the function `getUserName` to `getDisplayName` everywhere (definition, all call sites, imports, tests). Keep behaviour identical and make sure `bun test` passes.",
+      "grader": {
+        "cmd": "bun test && ! grep -rn getUserName src tests",
+        "timeoutMs": 60000
+      },
+      "limits": {
+        "maxTurns": 25,
+        "timeoutMs": 900000
+      },
+      "dir": "/Users/acotech/workspace/ah/bench/suites/core/ts-multifile-rename",
+      "fixtureDir": "/Users/acotech/workspace/ah/bench/suites/core/ts-multifile-rename/fixture"
+    },
+    {
+      "name": "Write tests that catch real bugs",
+      "category": "test-writing",
+      "difficulty": 4,
+      "tags": [
+        "bun",
+        "mutation-testing"
+      ],
+      "id": "ts-write-tests",
+      "language": "typescript",
+      "prompt": "Write a thorough test suite for `slugify` (src/slugify.ts) in src/slugify.test.ts. It must pass against the current implementation and should catch regressions: accents, case, punctuation runs, leading/trailing separators, digits, empty input.",
+      "grader": {
+        "cmd": "bash grade.sh",
+        "timeoutMs": 120000
+      },
+      "limits": {
+        "maxTurns": 15,
+        "timeoutMs": 600000
+      },
+      "dir": "/Users/acotech/workspace/ah/bench/suites/core/ts-write-tests",
+      "fixtureDir": "/Users/acotech/workspace/ah/bench/suites/core/ts-write-tests/fixture",
+      "hiddenDir": "/Users/acotech/workspace/ah/bench/suites/core/ts-write-tests/hidden"
+    }
+  ],
+  "results": [
+    {
+      "taskId": "ts-bugfix-pagination",
+      "trial": 1,
+      "passed": true,
+      "failReason": null,
+      "score": 1,
+      "verdict": "verified",
+      "outcome": "completed",
+      "runId": "run_mwkqm7mn_uqgra8",
+      "turns": 11,
+      "toolCalls": 12,
+      "toolErrors": 2,
+      "recoveredToolCalls": 0,
+      "usage": {
+        "inputTokens": 41567,
+        "outputTokens": 4220,
+        "cacheReadTokens": 36325,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0
+      },
+      "costUsd": 0,
+      "wallMs": 163423.94112499998,
+      "ttftMs": 1655.6785419999997,
+      "graderMs": 8.922707999998238,
+      "graderTail": "bun test v1.4.0 (34cbb9a40)\n\n\n 6 pass\n 0 fail\n 10 expect() calls\nRan 6 tests across 2 files. [3.00ms]",
+      "changedFiles": [
+        "src/paginate.test.ts",
+        "src/paginate.ts"
+      ],
+      "diffStat": "2 files changed, 23 insertions(+), 1 deletion(-)",
+      "prefillTps": 930.2485858218766,
+      "decodeTps": 31.555624806248716,
+      "gpuUtilAvg": 99.03703703703704,
+      "energyJ": 6879.0803998231,
+      "contextWindow": 32768,
+      "generation": {
+        "temperature": 0.1,
+        "sampling": {
+          "topK": 50
+        },
+        "templateKwargs": {
+          "enable_thinking": true
+        },
+        "source": "model card LiquidAI/LFM2.5-2.6B"
+      },
+      "toolProtocol": "native"
+    },
+    {
+      "taskId": "ts-bugfix-pagination",
+      "trial": 2,
+      "passed": false,
+      "failReason": "grader",
+      "score": null,
+      "verdict": "verified",
+      "outcome": "completed",
+      "runId": "run_mwkqps0l_vcpsg6",
+      "turns": 13,
+      "toolCalls": 16,
+      "toolErrors": 3,
+      "recoveredToolCalls": 0,
+      "usage": {
+        "inputTokens": 56049,
+        "outputTokens": 7614,
+        "cacheReadTokens": 49955,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0
+      },
+      "costUsd": 0,
+      "wallMs": 259271.164917,
+      "ttftMs": 1629.689417000016,
+      "graderMs": 8.246999999973923,
+      "graderTail": "+   \"totalPages\": 0,\n  }\n\n- Expected  - 1\n+ Received  + 1\n\n(fail) empty input has one page [0.12ms]\n\n 7 pass\n 1 fail\n 16 expect() calls\nRan 8 tests across 2 files. [2.00ms]",
+      "changedFiles": [
+        "src/paginate.test.ts",
+        "src/paginate.ts"
+      ],
+      "diffStat": "2 files changed, 37 insertions(+), 2 deletions(-)",
+      "prefillTps": 1303.4521445099178,
+      "decodeTps": 32.34947378208775,
+      "gpuUtilAvg": 98.74418604651163,
+      "energyJ": 10739.426186059685,
+      "contextWindow": 32768,
+      "generation": {
+        "temperature": 0.1,
+        "sampling": {
+          "topK": 50
+        },
+        "templateKwargs": {
+          "enable_thinking": true
+        },
+        "source": "model card LiquidAI/LFM2.5-2.6B"
+      },
+      "toolProtocol": "native"
+    },
+    {
+      "taskId": "ts-bugfix-pagination",
+      "trial": 3,
+      "passed": true,
+      "failReason": null,
+      "score": 1,
+      "verdict": "verified",
+      "outcome": "completed",
+      "runId": "run_mwkqvepn_d8ifmu",
+      "turns": 12,
+      "toolCalls": 16,
+      "toolErrors": 3,
+      "recoveredToolCalls": 0,
+      "usage": {
+        "inputTokens": 52771,
+        "outputTokens": 11807,
+        "cacheReadTokens": 46606,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0
+      },
+      "costUsd": 0,
+      "wallMs": 324959.01912500005,
+      "ttftMs": 1562.9283750000177,
+      "graderMs": 9.309166000108235,
+      "graderTail": "bun test v1.4.0 (34cbb9a40)\n\n\n 8 pass\n 0 fail\n 16 expect() calls\nRan 8 tests across 2 files. [3.00ms]",
+      "changedFiles": [
+        "src/paginate.test.ts",
+        "src/paginate.ts"
+      ],
+      "diffStat": "2 files changed, 37 insertions(+), 1 deletion(-)",
+      "prefillTps": 1295.6569296799692,
+      "decodeTps": 55.38109631180612,
+      "gpuUtilAvg": 98.28703703703704,
+      "energyJ": 13607.41398276366,
+      "contextWindow": 32768,
+      "generation": {
+        "temperature": 0.1,
+        "sampling": {
+          "topK": 50
+        },
+        "templateKwargs": {
+          "enable_thinking": true
+        },
+        "source": "model card LiquidAI/LFM2.5-2.6B"
+      },
+      "toolProtocol": "native"
+    },
+    {
+      "taskId": "ts-debug-cross-file",
+      "trial": 1,
+      "passed": true,
+      "failReason": null,
+      "score": 1,
+      "verdict": "verified",
+      "outcome": "completed",
+      "runId": "run_mwkr2g4t_3i6a9r",
+      "turns": 6,
+      "toolCalls": 7,
+      "toolErrors": 1,
+      "recoveredToolCalls": 0,
+      "usage": {
+        "inputTokens": 19893,
+        "outputTokens": 2235,
+        "cacheReadTokens": 16004,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0
+      },
+      "costUsd": 0,
+      "wallMs": 116658.63070899993,
+      "ttftMs": 1830.2139160000952,
+      "graderMs": 18.994583999970928,
+      "graderTail": "bun test v1.4.0 (34cbb9a40)\n\n\n 1 pass\n 0 fail\n 2 expect() calls\nRan 1 test across 1 file. [3.00ms]",
+      "changedFiles": [
+        "src/tax.ts"
+      ],
+      "diffStat": "1 file changed, 1 insertion(+), 1 deletion(-)",
+      "prefillTps": 898.0835920609171,
+      "decodeTps": 28.84651514771825,
+      "gpuUtilAvg": 99.5,
+      "energyJ": 5226.643981042535,
+      "contextWindow": 32768,
+      "generation": {
+        "temperature": 0.1,
+        "sampling": {
+          "topK": 50
+        },
+        "templateKwargs": {
+          "enable_thinking": true
+        },
+        "source": "model card LiquidAI/LFM2.5-2.6B"
+      },
+      "toolProtocol": "native"
+    },
+    {
+      "taskId": "ts-debug-cross-file",
+      "trial": 2,
+      "passed": true,
+      "failReason": null,
+      "score": 1,
+      "verdict": "verified",
+      "outcome": "completed",
+      "runId": "run_mwkr50gv_a89mo3",
+      "turns": 8,
+      "toolCalls": 9,
+      "toolErrors": 1,
+      "recoveredToolCalls": 0,
+      "usage": {
+        "inputTokens": 27003,
+        "outputTokens": 2046,
+        "cacheReadTokens": 22987,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0
+      },
+      "costUsd": 0,
+      "wallMs": 124705.15204199997,
+      "ttftMs": 2174.8534169999184,
+      "graderMs": 18.18962499999907,
+      "graderTail": "bun test v1.4.0 (34cbb9a40)\n\n\n 1 pass\n 0 fail\n 2 expect() calls\nRan 1 test across 1 file. [3.00ms]",
+      "changedFiles": [
+        "src/tax.ts"
+      ],
+      "diffStat": "1 file changed, 1 insertion(+), 1 deletion(-)",
+      "prefillTps": 902.0797333249561,
+      "decodeTps": 25.051454819361435,
+      "gpuUtilAvg": 99.4390243902439,
+      "energyJ": 5909.976204457911,
+      "contextWindow": 32768,
+      "generation": {
+        "temperature": 0.1,
+        "sampling": {
+          "topK": 50
+        },
+        "templateKwargs": {
+          "enable_thinking": true
+        },
+        "source": "model card LiquidAI/LFM2.5-2.6B"
+      },
+      "toolProtocol": "native"
+    },
+    {
+      "taskId": "ts-debug-cross-file",
+      "trial": 3,
+      "passed": true,
+      "failReason": null,
+      "score": 1,
+      "verdict": "verified",
+      "outcome": "completed",
+      "runId": "run_mwkr7rdi_i3fthw",
+      "turns": 8,
+      "toolCalls": 9,
+      "toolErrors": 1,
+      "recoveredToolCalls": 0,
+      "usage": {
+        "inputTokens": 28312,
+        "outputTokens": 2613,
+        "cacheReadTokens": 23961,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0
+      },
+      "costUsd": 0,
+      "wallMs": 185988.0012089999,
+      "ttftMs": 1867.9502090000315,
+      "graderMs": 24.506958999903873,
+      "graderTail": "bun test v1.4.0 (34cbb9a40)\n\n\n 1 pass\n 0 fail\n 2 expect() calls\nRan 1 test across 1 file. [5.00ms]",
+      "changedFiles": [
+        "src/tax.ts"
+      ],
+      "diffStat": "1 file changed, 1 insertion(+), 1 deletion(-)",
+      "prefillTps": 957.248056408553,
+      "decodeTps": 24.211450625744543,
+      "gpuUtilAvg": 99.29508196721312,
+      "energyJ": 8689.328733002023,
+      "contextWindow": 32768,
+      "generation": {
+        "temperature": 0.1,
+        "sampling": {
+          "topK": 50
+        },
+        "templateKwargs": {
+          "enable_thinking": true
+        },
+        "source": "model card LiquidAI/LFM2.5-2.6B"
+      },
+      "toolProtocol": "native"
+    },
+    {
+      "taskId": "ts-feature-lru",
+      "trial": 1,
+      "passed": false,
+      "failReason": "max_turns",
+      "score": null,
+      "verdict": "failed",
+      "outcome": "max_turns",
+      "runId": "run_mwkrbt69_febezj",
+      "turns": 20,
+      "toolCalls": 24,
+      "toolErrors": 5,
+      "recoveredToolCalls": 0,
+      "usage": {
+        "inputTokens": 190155,
+        "outputTokens": 22457,
+        "cacheReadTokens": 171601,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0
+      },
+      "costUsd": 0,
+      "wallMs": 867061.32975,
+      "ttftMs": 1749.157457999885,
+      "graderMs": 9.76279199984856,
+      "graderTail": "31 |     } else {\n32 |       const newNode = new Node(key, value);\n                               ^\nReferenceError: Node is not defined\n      at set (/private/var/folders/kl/flgfc94j1pd6d6pm3w6r_mrm0000gn/T/ah-trial-Rx3Mae/ts-feature-lru/src/lru.ts:32:27)\n      at <anonymous> (/private/var/folders/kl/flgfc94j1pd6d6pm3w6r_mrm0000gn/T/ah-trial-Rx3Mae/ts-feature-lru/src/lru.test.ts:109:11)\n(fail) LRUCache > onEvict is called on eviction [0.02ms]\n\n 3 pass\n 16 fail\n 4 expect() calls\nRan 19 tests across 2 files. [3.00ms]",
+      "changedFiles": [
+        "src/lru.test.ts",
+        "src/lru.ts"
+      ],
+      "diffStat": "2 files changed, 234 insertions(+)",
+      "prefillTps": 1045.92968675181,
+      "decodeTps": 25.909697443210025,
+      "gpuUtilAvg": 98.50694444444444,
+      "energyJ": 39992.367606854554,
+      "contextWindow": 32768,
+      "generation": {
+        "temperature": 0.1,
+        "sampling": {
+          "topK": 50
+        },
+        "templateKwargs": {
+          "enable_thinking": true
+        },
+        "source": "model card LiquidAI/LFM2.5-2.6B"
+      },
+      "toolProtocol": "native"
+    },
+    {
+      "taskId": "ts-feature-lru",
+      "trial": 2,
+      "passed": false,
+      "failReason": "timeout",
+      "score": null,
+      "verdict": "failed",
+      "outcome": "aborted",
+      "runId": "run_mwkrugr2_u319nv",
+      "turns": 16,
+      "toolCalls": 19,
+      "toolErrors": 3,
+      "recoveredToolCalls": 0,
+      "usage": {
+        "inputTokens": 95908,
+        "outputTokens": 24795,
+        "cacheReadTokens": 87398,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0
+      },
+      "costUsd": 0,
+      "wallMs": 896793.803333,
+      "ttftMs": 1624.5541670001112,
+      "graderMs": 60618.93775000004,
+      "graderTail": "24 | test(\"delete and capacity check\", () => {\n25 |   const c = new LRUCache<string, number>(3);\n26 |   c.set(\"x\", 1);\n27 |   expect(c.delete(\"x\")).toBe(true); expect(c.delete(\"x\")).toBe(false); expect(c.get(\"x\")).toBeUndefined();\n                                                               ^\nerror: expect(received).toBe(expected)\n\nExpected: false\nReceived: true\n\n      at <anonymous> (/private/var/folders/kl/flgfc94j1pd6d6pm3w6r_mrm0000gn/T/ah-trial-b6Kd0v/ts-feature-lru/hidden/lru.hidden.test.ts:27:59)\n(fail) delete and capacity check [0.04ms]",
+      "changedFiles": [
+        "src/lru.test.ts",
+        "src/lru.ts"
+      ],
+      "diffStat": "2 files changed, 238 insertions(+)",
+      "prefillTps": 1093.698623481248,
+      "decodeTps": 45.79586856531456,
+      "gpuUtilAvg": 94.25252525252525,
+      "energyJ": 35214.54363272242,
+      "contextWindow": 32768,
+      "generation": {
+        "temperature": 0.1,
+        "sampling": {
+          "topK": 50
+        },
+        "templateKwargs": {
+          "enable_thinking": true
+        },
+        "source": "model card LiquidAI/LFM2.5-2.6B"
+      },
+      "toolProtocol": "native",
+      "error": "aborted"
+    },
+    {
+      "taskId": "ts-feature-lru",
+      "trial": 3,
+      "passed": false,
+      "failReason": "max_turns",
+      "score": null,
+      "verdict": "failed",
+      "outcome": "max_turns",
+      "runId": "run_mwksf1sl_sg5jw3",
+      "turns": 20,
+      "toolCalls": 25,
+      "toolErrors": 4,
+      "recoveredToolCalls": 0,
+      "usage": {
+        "inputTokens": 143348,
+        "outputTokens": 26419,
+        "cacheReadTokens": 131292,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0
+      },
+      "costUsd": 0,
+      "wallMs": 367799.2382080001,
+      "ttftMs": 1155.1689579999074,
+      "graderMs": 8.223208999726921,
+      "graderTail": "\nsrc/lru.test.ts:\n\n# Unhandled error between tests\n-------------------------------\n-------------------------------\n\n\n 0 pass\n 2 fail\n 2 errors\nRan 2 tests across 2 files. [2.00ms]",
+      "changedFiles": [
+        "src/lru.test.ts",
+        "src/lru.ts"
+      ],
+      "diffStat": "2 files changed, 236 insertions(+)",
+      "prefillTps": 1658.9223700355328,
+      "decodeTps": 75.54139620508742,
+      "gpuUtilAvg": 93.65573770491804,
+      "energyJ": 15861.845974147484,
+      "contextWindow": 32768,
+      "generation": {
+        "temperature": 0.1,
+        "sampling": {
+          "topK": 50
+        },
+        "templateKwargs": {
+          "enable_thinking": true
+        },
+        "source": "model card LiquidAI/LFM2.5-2.6B"
+      },
+      "toolProtocol": "native"
+    },
+    {
+      "taskId": "ts-multifile-rename",
+      "trial": 1,
+      "passed": true,
+      "failReason": null,
+      "score": 1,
+      "verdict": "verified",
+      "outcome": "completed",
+      "runId": "run_mwksmzqk_rqjiic",
+      "turns": 10,
+      "toolCalls": 21,
+      "toolErrors": 1,
+      "recoveredToolCalls": 0,
+      "usage": {
+        "inputTokens": 42893,
+        "outputTokens": 4975,
+        "cacheReadTokens": 37172,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0
+      },
+      "costUsd": 0,
+      "wallMs": 50359.97170800017,
+      "ttftMs": 1064.0993750002235,
+      "graderMs": 22.683583999983966,
+      "graderTail": "bun test v1.4.0 (34cbb9a40)\n\n\n 3 pass\n 0 fail\n 3 expect() calls\nRan 3 tests across 1 file. [9.00ms]",
+      "changedFiles": [
+        "src/greet.ts",
+        "src/report.ts",
+        "src/user.ts",
+        "tests/user.test.ts"
+      ],
+      "diffStat": "4 files changed, 7 insertions(+), 7 deletions(-)",
+      "prefillTps": 2022.4683712004012,
+      "decodeTps": 120.64412817896668,
+      "gpuUtilAvg": 89.9375,
+      "energyJ": 1861.1666950714587,
+      "contextWindow": 32768,
+      "generation": {
+        "temperature": 0.1,
+        "sampling": {
+          "topK": 50
+        },
+        "templateKwargs": {
+          "enable_thinking": true
+        },
+        "source": "model card LiquidAI/LFM2.5-2.6B"
+      },
+      "toolProtocol": "native"
+    },
+    {
+      "taskId": "ts-multifile-rename",
+      "trial": 2,
+      "passed": true,
+      "failReason": null,
+      "score": 1,
+      "verdict": "verified",
+      "outcome": "completed",
+      "runId": "run_mwkso4px_9l5pbx",
+      "turns": 13,
+      "toolCalls": 24,
+      "toolErrors": 3,
+      "recoveredToolCalls": 0,
+      "usage": {
+        "inputTokens": 58365,
+        "outputTokens": 6618,
+        "cacheReadTokens": 52097,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0
+      },
+      "costUsd": 0,
+      "wallMs": 245794.4689170001,
+      "ttftMs": 1823.6305840001442,
+      "graderMs": 12.911832999903709,
+      "graderTail": "bun test v1.4.0 (34cbb9a40)\n\n\n 3 pass\n 0 fail\n 3 expect() calls\nRan 3 tests across 1 file. [3.00ms]",
+      "changedFiles": [
+        "src/greet.ts",
+        "src/report.ts",
+        "src/user.ts",
+        "tests/user.test.ts"
+      ],
+      "diffStat": "4 files changed, 7 insertions(+), 7 deletions(-)",
+      "prefillTps": 1109.2036153186698,
+      "decodeTps": 37.91795221895375,
+      "gpuUtilAvg": 97.475,
+      "energyJ": 11647.188626138686,
+      "contextWindow": 32768,
+      "generation": {
+        "temperature": 0.1,
+        "sampling": {
+          "topK": 50
+        },
+        "templateKwargs": {
+          "enable_thinking": true
+        },
+        "source": "model card LiquidAI/LFM2.5-2.6B"
+      },
+      "toolProtocol": "native"
+    },
+    {
+      "taskId": "ts-multifile-rename",
+      "trial": 3,
+      "passed": false,
+      "failReason": "max_turns",
+      "score": null,
+      "verdict": "failed",
+      "outcome": "max_turns",
+      "runId": "run_mwksth7j_xhsggj",
+      "turns": 25,
+      "toolCalls": 33,
+      "toolErrors": 9,
+      "recoveredToolCalls": 0,
+      "usage": {
+        "inputTokens": 142440,
+        "outputTokens": 15748,
+        "cacheReadTokens": 133986,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0
+      },
+      "costUsd": 0,
+      "wallMs": 602597.739292,
+      "ttftMs": 1748.0200000000186,
+      "graderMs": 9.095790999941528,
+      "graderTail": "2 | \n3 | export const greet = (u: User) => `Hello, ${getDisplayName(u)}!`;\n                                                ^\nReferenceError: getDisplayName is not defined\n      at greet (/private/var/folders/kl/flgfc94j1pd6d6pm3w6r_mrm0000gn/T/ah-trial-a7oDh0/ts-multifile-rename/src/greet.ts:3:45)\n      at <anonymous> (/private/var/folders/kl/flgfc94j1pd6d6pm3w6r_mrm0000gn/T/ah-trial-a7oDh0/ts-multifile-rename/tests/user.test.ts:7:28)\n(fail) greet [0.14ms]\n\n 2 pass\n 1 fail\n 2 expect() calls\nRan 3 tests across 1 file. [2.00ms]",
+      "changedFiles": [
+        "src/greet.ts",
+        "src/report.ts",
+        "src/user.ts",
+        "tests/user.test.ts"
+      ],
+      "diffStat": "4 files changed, 6 insertions(+), 6 deletions(-)",
+      "prefillTps": 791.9129608037362,
+      "decodeTps": 27.74111229989508,
+      "gpuUtilAvg": 98.88442211055276,
+      "energyJ": 28328.169120712308,
+      "contextWindow": 32768,
+      "generation": {
+        "temperature": 0.1,
+        "sampling": {
+          "topK": 50
+        },
+        "templateKwargs": {
+          "enable_thinking": true
+        },
+        "source": "model card LiquidAI/LFM2.5-2.6B"
+      },
+      "toolProtocol": "native"
+    },
+    {
+      "taskId": "ts-write-tests",
+      "trial": 1,
+      "passed": false,
+      "failReason": "timeout",
+      "score": null,
+      "verdict": "failed",
+      "outcome": "aborted",
+      "runId": "run_mwkt6gg1_o2yj3u",
+      "turns": 14,
+      "toolCalls": 15,
+      "toolErrors": 3,
+      "recoveredToolCalls": 0,
+      "usage": {
+        "inputTokens": 63233,
+        "outputTokens": 15346,
+        "cacheReadTokens": 56822,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0
+      },
+      "costUsd": 0,
+      "wallMs": 597154.5919160005,
+      "ttftMs": 3505.549499999732,
+      "graderMs": 11.289916000328958,
+      "graderTail": "src/slugify.test.ts:\n\n# Unhandled error between tests\n-------------------------------\nerror: Cannot find module '../slugify' from '/private/var/folders/kl/flgfc94j1pd6d6pm3w6r_mrm0000gn/T/ah-trial-gxhkzl/ts-write-tests/src/slugify.test.ts'\n-------------------------------\n\n\n 0 pass\n 1 fail\n 1 error\nRan 1 test across 1 file. [3.00ms]",
+      "changedFiles": [
+        "src/slugify.test.ts"
+      ],
+      "diffStat": "1 file changed, 72 insertions(+)",
+      "prefillTps": 816.062695106674,
+      "decodeTps": 28.400550116231162,
+      "gpuUtilAvg": 98.98989898989899,
+      "energyJ": 26665.82928153655,
+      "contextWindow": 32768,
+      "generation": {
+        "temperature": 0.1,
+        "sampling": {
+          "topK": 50
+        },
+        "templateKwargs": {
+          "enable_thinking": true
+        },
+        "source": "model card LiquidAI/LFM2.5-2.6B"
+      },
+      "toolProtocol": "native",
+      "error": "aborted"
+    },
+    {
+      "taskId": "ts-write-tests",
+      "trial": 2,
+      "passed": false,
+      "failReason": "max_turns",
+      "score": null,
+      "verdict": "failed",
+      "outcome": "max_turns",
+      "runId": "run_mwktjbii_8a4wcl",
+      "turns": 15,
+      "toolCalls": 16,
+      "toolErrors": 2,
+      "recoveredToolCalls": 0,
+      "usage": {
+        "inputTokens": 73659,
+        "outputTokens": 9283,
+        "cacheReadTokens": 67263,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0
+      },
+      "costUsd": 0,
+      "wallMs": 303002.10183299985,
+      "ttftMs": 1669.9717079997063,
+      "graderMs": 10.62512500025332,
+      "graderTail": "-------------------------------\n61 |       expect(slugify(\"  Hello, World!  \").toBe(\"hello-world\");\n                                                                  ^\nerror: Expected \")\" but found \";\"\n    at /private/var/folders/kl/flgfc94j1pd6d6pm3w6r_mrm0000gn/T/ah-trial-ptiwz4/ts-write-tests/src/slugify.test.ts:61:62\n-------------------------------\n\n\n 0 pass\n 1 fail\n 1 error\nRan 1 test across 1 file. [3.00ms]",
+      "changedFiles": [
+        "src/slugify.test.ts"
+      ],
+      "diffStat": "1 file changed, 64 insertions(+)",
+      "prefillTps": 842.5155148920007,
+      "decodeTps": 31.046400996523182,
+      "gpuUtilAvg": 98.31,
+      "energyJ": 12974.403809380588,
+      "contextWindow": 32768,
+      "generation": {
+        "temperature": 0.1,
+        "sampling": {
+          "topK": 50
+        },
+        "templateKwargs": {
+          "enable_thinking": true
+        },
+        "source": "model card LiquidAI/LFM2.5-2.6B"
+      },
+      "toolProtocol": "native"
+    },
+    {
+      "taskId": "ts-write-tests",
+      "trial": 3,
+      "passed": false,
+      "failReason": "timeout",
+      "score": null,
+      "verdict": "failed",
+      "outcome": "aborted",
+      "runId": "run_mwktpvhw_tgp85t",
+      "turns": 14,
+      "toolCalls": 15,
+      "toolErrors": 4,
+      "recoveredToolCalls": 0,
+      "usage": {
+        "inputTokens": 63152,
+        "outputTokens": 20245,
+        "cacheReadTokens": 56458,
+        "cacheWriteTokens": 0,
+        "reasoningTokens": 0
+      },
+      "costUsd": 0,
+      "wallMs": 597247.9937499994,
+      "ttftMs": 1599.7435839995742,
+      "graderMs": 14.677041999995708,
+      "graderTail": "error: expect(received).toBe(expected)\n\nExpected: \"cafe-faits-3-14\"\nReceived: \"ca-fait-3-14\"\n\n      at <anonymous> (/private/var/folders/kl/flgfc94j1pd6d6pm3w6r_mrm0000gn/T/ah-trial-GDcw6v/ts-write-tests/src/slugify.test.ts:49:51)\n(fail) slugify > handles mixed unicode and punctuation [0.19ms]\n\n 10 pass\n 1 fail\n 31 expect() calls\nRan 11 tests across 1 file. [5.00ms]",
+      "changedFiles": [
+        "src/slugify.test.ts"
+      ],
+      "diffStat": "1 file changed, 69 insertions(+)",
+      "prefillTps": 984.0870708207783,
+      "decodeTps": 37.5830400632513,
+      "gpuUtilAvg": 98.94444444444444,
+      "energyJ": 25842.40036186669,
+      "contextWindow": 32768,
+      "generation": {
+        "temperature": 0.1,
+        "sampling": {
+          "topK": 50
+        },
+        "templateKwargs": {
+          "enable_thinking": true
+        },
+        "source": "model card LiquidAI/LFM2.5-2.6B"
+      },
+      "toolProtocol": "native",
+      "error": "aborted"
+    }
+  ]
+}

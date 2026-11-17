@@ -28,7 +28,7 @@
 
 ## Done 2026-11-17
 
-- Every harness feature is a config switch (`features.*`, D60); mixed tool batches run their reads concurrently (D61); self-verify, at most 3 independent checks per run (D62); memory links and `/memory` (D63); `/dream` (D64). None measured on a real model yet.
+- Every harness feature is a config switch (`features.*`, D60); mixed tool batches run their reads concurrently (D61); self-verify, at most 3 independent checks per run (D62); memory links and `/memory` (D63); `/dream` (D64). Each was run on LFM2.5-2.6B; the judge and the dream were reworked from what those runs showed (answers through a tool, quoted transcript, file list for the judge). Self-verify on and off: 7/15 against 9/15 on five TypeScript tasks, not significant; the check fired in 8 trials and changed none.
 
 ## Next
 

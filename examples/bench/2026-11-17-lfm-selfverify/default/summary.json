@@ -1,0 +1,166 @@
+{
+  "model": "llamacpp/DavidAU/LFM2.5-2.6B-Qwen3.8-Turbo-Brilliance-Power-X12-NEO-MAX-GGUF:Q8_0",
+  "benchRunId": "bench_2026-11-17T11-55-06_llamacpp_DavidAU_LFM2.5-2.6B-Qwen3.8-Turbo-Brilliance-Power-X12-NEO-MAX-GGUF_Q8_",
+  "k": 3,
+  "tasks": [
+    {
+      "taskId": "ts-bugfix-pagination",
+      "name": "Fix pagination off-by-one",
+      "category": "bugfix",
+      "difficulty": 1,
+      "language": "typescript",
+      "n": 3,
+      "passes": 2,
+      "passRate": 0.6666666666666666,
+      "passAt1": 0.6666666666666667,
+      "passAtK": 1,
+      "passHatK": 0,
+      "wilson": {
+        "low": 0.2076549551264879,
+        "high": 0.9385096847238394
+      },
+      "meanWallMs": 244291.16018033333,
+      "p95WallMs": 541495.8717,
+      "meanTurns": 12.333333333333334,
+      "meanToolErrors": 3,
+      "meanTokens": 60095.333333333336,
+      "decodeTps": 74.44170057228409,
+      "failReasons": {
+        "grader": 1
+      }
+    },
+    {
+      "taskId": "ts-debug-cross-file",
+      "name": "Debug a failing test whose cause is in another module",
+      "category": "debugging",
+      "difficulty": 3,
+      "language": "typescript",
+      "n": 3,
+      "passes": 3,
+      "passRate": 1,
+      "passAt1": 1,
+      "passAtK": 1,
+      "passHatK": 1,
+      "wilson": {
+        "low": 0.43849391955098227,
+        "high": 1
+      },
+      "meanWallMs": 83231.81404166664,
+      "p95WallMs": 90272.4384164,
+      "meanTurns": 7,
+      "meanToolErrors": 1,
+      "meanTokens": 26156,
+      "decodeTps": 26.85515288902342,
+      "failReasons": {}
+    },
+    {
+      "taskId": "ts-feature-lru",
+      "name": "Implement an LRU cache from a spec",
+      "category": "feature",
+      "difficulty": 3,
+      "language": "typescript",
+      "n": 3,
+      "passes": 0,
+      "passRate": 0,
+      "passAt1": 0,
+      "passAtK": 0,
+      "passHatK": 0,
+      "wilson": {
+        "low": 0,
+        "high": 0.5615060804490177
+      },
+      "meanWallMs": 880866.9743750001,
+      "p95WallMs": 898042.7982378,
+      "meanTurns": 16.333333333333332,
+      "meanToolErrors": 4.333333333333333,
+      "meanTokens": 135416.33333333334,
+      "decodeTps": 44.53227611083966,
+      "failReasons": {
+        "max_turns": 1,
+        "timeout": 2
+      }
+    },
+    {
+      "taskId": "ts-multifile-rename",
+      "name": "Rename a function across a codebase",
+      "category": "refactor",
+      "difficulty": 3,
+      "language": "typescript",
+      "n": 3,
+      "passes": 3,
+      "passRate": 1,
+      "passAt1": 1,
+      "passAtK": 1,
+      "passHatK": 1,
+      "wilson": {
+        "low": 0.43849391955098227,
+        "high": 1
+      },
+      "meanWallMs": 308745.6350420004,
+      "p95WallMs": 570893.3736840005,
+      "meanTurns": 14,
+      "meanToolErrors": 2.3333333333333335,
+      "meanTokens": 80162.66666666667,
+      "decodeTps": 34.884112525813244,
+      "failReasons": {}
+    },
+    {
+      "taskId": "ts-write-tests",
+      "name": "Write tests that catch real bugs",
+      "category": "test-writing",
+      "difficulty": 4,
+      "language": "typescript",
+      "n": 3,
+      "passes": 1,
+      "passRate": 0.3333333333333333,
+      "passAt1": 0.33333333333333337,
+      "passAtK": 1,
+      "passHatK": 0,
+      "wilson": {
+        "low": 0.0614903152761605,
+        "high": 0.7923450448735121
+      },
+      "meanWallMs": 499131.21674999996,
+      "p95WallMs": 593601.6689458002,
+      "meanTurns": 13.666666666666666,
+      "meanToolErrors": 4,
+      "meanTokens": 79097,
+      "decodeTps": 36.67812487563095,
+      "failReasons": {
+        "max_turns": 1,
+        "timeout": 1
+      }
+    }
+  ],
+  "overall": {
+    "trials": 15,
+    "passes": 9,
+    "passRate": 0.6,
+    "wilson": {
+      "low": 0.357464427565077,
+      "high": 0.8017577191740534
+    },
+    "meanPassAt1": 0.6000000000000001,
+    "meanPassAtK": 0.8,
+    "meanPassHatK": 0.4,
+    "solvedAny": 4,
+    "solvedAll": 2,
+    "meanScore": 1,
+    "verdictAgreement": {
+      "agree": 13,
+      "judged": 15
+    },
+    "totalWallMs": 6109951.6273340015,
+    "p50WallMs": 336719.21879199985,
+    "p95WallMs": 897494.0296626003,
+    "meanTtftMs": 1880.3630027333743,
+    "meanPrefillTps": 1131.2315600889701,
+    "meanDecodeTps": 43.47827339471827,
+    "inputTokens": 969402,
+    "outputTokens": 173380,
+    "costUsd": 0,
+    "energyJ": 257593.43478186376,
+    "recoveredToolCalls": 0,
+    "toolErrorRate": 0.17391304347826086
+  }
+}
