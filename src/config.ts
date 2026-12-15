@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 
 export interface ProviderConfig {
   kind: "anthropic" | "openai-compatible" | "llamacpp" | "lmstudio" | "gemini" | "ollama" | "mock";
@@ -56,6 +56,12 @@ export interface AhConfig {
   gateRetries: number;
   // Rebuild context from task + evidence after this many consecutive failed actions (0 = off).
   resetAfterFailures: number;
+  // Failures are counted toward that streak only when their (normalized) error matches one of this many recent failures.
+  failureMatchWindow: number;
+  // Repeated identical (call, result): nudge at nudgeAt repeats within the last window calls, rebuild the context at resetAt.
+  stuck: { nudgeAt: number; resetAt: number; window: number };
+  // Tell the model once, at this fraction of maxTurns (and of --wall-timeout) used, to wrap up (0 = off).
+  budgetNoteAt: number;
   // Desktop control tools (screenshot, computer): off, ask (approve every action), auto.
   computerUse: "off" | "ask" | "auto";
   // MCP tool exposure: inline (every schema in every request), deferred (one `mcp` tool plus an
@@ -65,6 +71,9 @@ export interface AhConfig {
   // and writablePaths ("auto": OS sandbox when one is found; "off": unconfined).
   shellSandbox: "auto" | "off";
   writablePaths: string[];
+  // Directories the sandboxed shell may not even read (benchmark answer keys, other repos, transcripts).
+  // A path that contains the workspace is ignored. Env: AH_HIDDEN_PATHS, path-delimiter separated.
+  hiddenPaths: string[];
   // Named run bundles chosen with --preset (CLI) or the console's preset picker. Nothing built in.
   presets: Record<string, Preset>;
   // Harness features, each switchable (see FEATURES). Read when a session is created.
@@ -147,10 +156,14 @@ export const defaultConfig = (): AhConfig => ({
   evidenceGate: true,
   gateRetries: 3,
   resetAfterFailures: 4,
+  failureMatchWindow: 3,
+  stuck: { nudgeAt: 3, resetAt: 6, window: 12 },
+  budgetNoteAt: 0.8,
   computerUse: (process.env.AH_COMPUTER as "off" | "ask" | "auto" | undefined) ?? "ask",
   mcpTools: "auto",
   shellSandbox: (process.env.AH_SANDBOX as "auto" | "off" | undefined) ?? "auto",
   writablePaths: [],
+  hiddenPaths: (process.env.AH_HIDDEN_PATHS ?? "").split(delimiter).filter(Boolean),
   presets: {},
   features: featureFlags(),
   selfVerifyRounds: MAX_SELF_VERIFY_ROUNDS,
@@ -184,6 +197,7 @@ export function loadConfig(cwd = process.cwd()): AhConfig {
     recall: { ...base.recall, ...user.recall, ...project.recall },
     features: { ...base.features, ...user.features, ...project.features },
     dream: { ...base.dream, ...user.dream, ...project.dream },
+    stuck: { ...base.stuck, ...user.stuck, ...project.stuck },
   };
   mkdirSync(merged.dataDir, { recursive: true });
   return merged;
@@ -219,7 +233,7 @@ export const SETTINGS: SettingSpec[] = [
   { key: "maxTurns", type: "number", group: "Agent", help: "Model calls allowed per task before it stops." },
   { key: "evidenceGate", type: "boolean", group: "Agent", help: "A task that changed files must pass a check (tests, build) before it may finish." },
   { key: "gateRetries", type: "number", group: "Agent", help: "While the last check is failing, send the model back this many more times before the task may finish (0 = ask once)." },
-  { key: "resetAfterFailures", type: "number", group: "Agent", help: "Rebuild the context from the task and evidence after this many failed actions in a row (0 = off)." },
+  { key: "resetAfterFailures", type: "number", group: "Agent", help: "Rebuild the context from the task and evidence after this many failed actions in a row with the same kind of error (0 = off). Different errors do not add up: that is normal iteration." },
   { key: "contextBudgetRatio", type: "number", group: "Agent", help: "Compact the conversation when it fills this share of the context window (0-1)." },
   { key: "compactToolsRatio", type: "number", group: "Agent", help: "Offer only core tools when the window is smaller than this many times the prompt plus tool definitions." },
   { key: "bashTimeoutMs", type: "number", group: "Tools", help: "Default timeout for shell commands, in milliseconds." },

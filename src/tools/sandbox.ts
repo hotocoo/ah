@@ -1,6 +1,6 @@
 import { realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative, resolve } from "node:path";
 
 // Workspace-only shell: the agent's bash and run_tests may read anything but write only inside
 // the workspace, temp dirs and per-user tool caches (build caches: go, bun, pip...). File tools
@@ -24,10 +24,17 @@ export function writableRoots(root: string, extra: string[] = []): string[] {
 
 const q = (s: string) => `"${s.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 
-export function seatbeltProfile(writable: string[]): string {
+// Hidden paths that would cover the workspace itself are dropped: the shell must read its own tree.
+export function hiddenRoots(root: string, hidden: string[] = []): string[] {
+  const r = real(resolve(root));
+  return [...new Set(hidden.map((p) => real(resolve(p.replace(/^~(?=$|\/)/, homedir())))))].filter((h) => h !== "/" && relative(h, r).startsWith(".."));
+}
+
+export function seatbeltProfile(writable: string[], hidden: string[] = []): string {
   return [
     "(version 1)",
     "(allow default)",
+    ...(hidden.length ? [`(deny file-read* ${hidden.map((p) => `(subpath ${q(p)})`).join(" ")})`] : []),
     "(deny file-write*)",
     `(allow file-write* ${writable.map((p) => `(subpath ${q(p)})`).join(" ")} (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper") (regex #"^/dev/tty") (regex #"^/dev/fd/"))`,
   ].join("\n");
@@ -42,9 +49,10 @@ export function sandboxKind(): SandboxKind {
 }
 
 // argv prefix placed before `sh -c <command>`; undefined when no sandbox is available.
-export function shellPrefix(root: string, extra: string[] = [], kind: SandboxKind = sandboxKind()): string[] | undefined {
+export function shellPrefix(root: string, extra: string[] = [], kind: SandboxKind = sandboxKind(), hidden: string[] = []): string[] | undefined {
   const w = writableRoots(root, extra);
-  if (kind === "sandbox-exec") return ["sandbox-exec", "-p", seatbeltProfile(w)];
-  if (kind === "bwrap") return ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", ...w.flatMap((p) => ["--bind-try", p, p]), "--"];
+  const h = hiddenRoots(root, hidden);
+  if (kind === "sandbox-exec") return ["sandbox-exec", "-p", seatbeltProfile(w, h)];
+  if (kind === "bwrap") return ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", ...w.flatMap((p) => ["--bind-try", p, p]), ...h.flatMap((p) => ["--tmpfs", p]), "--"];
   return undefined;
 }

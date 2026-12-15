@@ -64,6 +64,20 @@ const firstLine = (s: string) =>
     .find((l) => l && !l.startsWith("$ ") && !/^exit code/i.test(l) && !/^\[(stdout|stderr)\]$/.test(l))
     ?.slice(0, 200) ?? "";
 
+// What makes two failures "the same error": the last two output lines (errors and tracebacks end there; the
+// first line is often a runner banner shared by every run), minus ah's markers, paths and numbers.
+const normalizeError = (content: string) =>
+  content
+    .split("\n")
+    .filter((l) => l.trim() && !/^\[(exit|timed out|stderr)/.test(l.trim()))
+    .slice(-2)
+    .join(" ")
+    .replace(/\S*[\/\\]\S*/g, "")
+    .replace(/\d+/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+
 const TEST_FILE = /(^|[\/_.-])(test|tests|spec)([\/_.-]|$)|_test\.\w+$/i;
 
 export class EvidenceLedger {
@@ -75,11 +89,12 @@ export class EvidenceLedger {
   private open = new Map<string, Anomaly>();
   private resolved: Lesson[] = [];
   surprises = 0;
-  failureStreak = 0; // consecutive failed actions
+  failureStreak = 0; // consecutive failed actions with a matching error (a different error restarts at 1)
+  private recentErrors: string[] = [];
   checksPassed = 0;
   checksFailed = 0;
 
-  constructor(private testCommand: string | null = null) {}
+  constructor(private testCommand: string | null = null, private failureWindow = 3) {}
 
   // A check that fails in a test the model itself just wrote: the test's expectation may be
   // the mistake. Said once per file, as a fact the harness observed.
@@ -118,7 +133,12 @@ export class EvidenceLedger {
     }
     // Mutating actions taken while another kind of action is failing are its candidate fix.
     if (!o.isError && o.changedFiles.length) for (const a of this.open.values()) if (a.key !== key && a.between.length < 6) a.between.push(o.summary);
-    this.failureStreak = failed ? this.failureStreak + 1 : 0;
+    if (failed) {
+      // Iterating (build error, then a test failure, then another) is progress; only a repeating error is a stall.
+      const err = normalizeError(o.content);
+      this.failureStreak = this.recentErrors.includes(err) ? this.failureStreak + 1 : 1;
+      this.recentErrors = [...this.recentErrors, err].slice(-this.failureWindow);
+    } else this.failureStreak = 0;
     if (failed) {
       this.surprises++;
       const prev = this.open.get(key);

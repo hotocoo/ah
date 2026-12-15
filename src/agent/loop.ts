@@ -9,6 +9,7 @@ import { COMPACTION_PROMPT, elideOldToolResults, estimateTokens, renderTranscrip
 import type { AgentEvent, AgentEventHandler, RunOutcome, RunSummary } from "./events.ts";
 import { mentionedFiles } from "./mentions.ts";
 import { EvidenceLedger } from "./evidence.ts";
+import { StuckDetector, stuckNote, type StuckOptions } from "./stuck.ts";
 import { fileNode, memNode, renderSessionMap, type MemoryStore } from "../memory/store.ts";
 import { dream, type DreamResult } from "./dream.ts";
 import { advise, judge, type Judgement, type Reviewer } from "./review.ts";
@@ -58,6 +59,14 @@ export interface AgentOptions {
   // Episodic reset: after this many consecutive failed actions, rebuild the context from
   // the task and harness evidence (D31). 0 disables.
   resetAfterFailures?: number;
+  // Failures count toward that streak only when their error matches one of this many recent failures.
+  failureMatchWindow?: number;
+  // Repeated identical (call, result): nudge, then context reset (unset: off).
+  stuck?: StuckOptions;
+  // Wrap-up note, once, at this fraction (0-1) of maxTurns / wallTimeoutMs used (unset or 0: off).
+  budgetNoteAt?: number;
+  // Wall-clock cap per run in ms; the run ends gracefully at a turn boundary (unset: none).
+  wallTimeoutMs?: number;
   // Second-opinion model for the advisor, /verify and the goal judge (default: this model).
   reviewer?: Reviewer;
   // Run consecutive read-only tool calls of one turn concurrently (default on).
@@ -232,7 +241,9 @@ export class Agent {
     this.toolErrors = 0;
     this.firstTtft = null;
     this.changed = new Set();
-    this.ledger = new EvidenceLedger(this.o.testCommand ?? null);
+    this.ledger = new EvidenceLedger(this.o.testCommand ?? null, this.o.failureMatchWindow);
+    this.stuck = this.o.stuck ? new StuckDetector(this.o.stuck) : null;
+    this.stuckReset = false;
     const content: ContentBlock[] = typeof prompt === "string" ? [{ type: "text", text: prompt }] : prompt;
     const promptText = textOf({ role: "user", content });
     this.task = this.goal ? `${promptText}\n\nSession goal (must hold before you finish): ${this.goal}` : promptText;
@@ -261,6 +272,8 @@ export class Agent {
     let gated = 0;
     let cutoffs = 0;
     let verified = 0;
+    let turnNoted = false;
+    let wallNoted = false;
 
     try {
       while (true) {
@@ -269,6 +282,27 @@ export class Agent {
           outcome = "max_turns";
           break;
         }
+        // Wall-clock cap: no outcome of its own, so it ends as "max_turns" with a notice saying why.
+        const wall = this.o.wallTimeoutMs;
+        const elapsed = performance.now() - start;
+        if (wall !== undefined && elapsed >= wall) {
+          this.emit({ type: "notice", runId: this.runId, turn: this.turn, text: `wall-clock limit of ${Math.round(wall / 1000)}s reached; run stopped`, t: Date.now() });
+          outcome = "max_turns";
+          break;
+        }
+        // Wrap-up notes, once each, as the turn or time budget runs down (a recoveries feature).
+        const frac = this.o.budgetNoteAt ?? 0;
+        if (frac > 0) {
+          const used = this.turn - startTurn;
+          if (!turnNoted && Number.isFinite(this.o.maxTurns) && used >= frac * this.o.maxTurns) {
+            turnNoted = true;
+            this.appendNote(`[ah] ${this.o.maxTurns - used} model turns left: finish the change, run the check, and summarise.`);
+          }
+          if (!wallNoted && wall !== undefined && elapsed >= frac * wall) {
+            wallNoted = true;
+            this.appendNote(`[ah] ${Math.ceil((wall - elapsed) / 1000)} seconds left: finish the change, run the check, and summarise.`);
+          }
+        }
         if (this.o.budgetUsd !== undefined && (this.cost ?? 0) >= this.o.budgetUsd) {
           outcome = "budget";
           break;
@@ -276,10 +310,12 @@ export class Agent {
         // A streak of failed actions usually means the model is circling inside its own
         // transcript. Start a fresh episode from the task and the evidence instead.
         const streakLimit = this.o.resetAfterFailures ?? 0;
-        const reset = streakLimit > 0 && this.ledger.failureStreak >= streakLimit;
+        const reset = (streakLimit > 0 && this.ledger.failureStreak >= streakLimit) || this.stuckReset;
         if (reset) {
-          this.emit({ type: "retry", runId: this.runId, turn: this.turn, attempt: 1, reason: `${this.ledger.failureStreak} failed actions in a row; context rebuilt from task and evidence`, delayMs: 0, t: Date.now() });
+          this.emit({ type: "retry", runId: this.runId, turn: this.turn, attempt: 1, reason: this.stuckReset ? "same call and result repeated; context rebuilt from task and evidence" : `${this.ledger.failureStreak} failed actions in a row with the same error; context rebuilt from task and evidence`, delayMs: 0, t: Date.now() });
           this.ledger.failureStreak = 0;
+          this.stuckReset = false;
+          this.stuck?.clear();
         }
         this.drainSteering();
         await this.maybeCompact(this.truncated || reset);
@@ -612,7 +648,13 @@ export class Agent {
     if (out.isError) this.toolErrors++;
     out.changedFiles?.forEach((f) => this.changed.add(f));
     this.ledger.observe({ name: c.name, input: c.input, summary, isError: Boolean(out.isError), denied: Boolean(out.denied), content: out.content, changedFiles: out.changedFiles ?? [], turn: this.turn });
-    const note = this.ledger.ownTestNote({ name: c.name, input: c.input, isError: Boolean(out.isError), content: out.content });
+    let note = this.ledger.ownTestNote({ name: c.name, input: c.input, isError: Boolean(out.isError), content: out.content });
+    const stuck = out.denied ? null : this.stuck?.record(c.name, c.input, out.content);
+    if (stuck) {
+      note += stuckNote(stuck);
+      if (stuck.reset) this.stuckReset = true;
+      this.emit({ type: "stuck", runId: this.runId, turn: this.turn, name: c.name, kind: stuck.kind, count: stuck.count, reset: stuck.reset, t: Date.now() });
+    }
     this.emit({
       type: "tool_end",
       runId: this.runId,
@@ -653,6 +695,16 @@ export class Agent {
   }
 
   private ledger = new EvidenceLedger();
+  private stuck: StuckDetector | null = null;
+  private stuckReset = false; // set by a long repeat; the loop rebuilds the context at its next turn
+
+  // A harness note rides on the pending user turn to keep roles alternating.
+  private appendNote(text: string) {
+    const note: ContentBlock = { type: "text", text };
+    const last = this.messages.at(-1);
+    if (last?.role === "user") this.messages[this.messages.length - 1] = { ...last, content: [...last.content, note] };
+    else this.messages.push({ role: "user", content: [note] });
+  }
   private task = "";
 
   private recall(prompt: string): { block: ContentBlock | null; ids: number[] } {

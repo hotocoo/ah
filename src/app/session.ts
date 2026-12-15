@@ -221,6 +221,7 @@ export interface SessionOptions {
   media?: MediaServices;
   maxTurns?: number;
   budgetUsd?: number;
+  wallTimeoutMs?: number; // `--wall-timeout`: wall-clock cap per run
   onEvent?: AgentOptions["onEvent"];
   signal?: AbortSignal;
   system?: string;
@@ -309,7 +310,7 @@ export async function createSession(env: Environment, opts: SessionOptions): Pro
     shell: { cwd: o.root, env: {} },
     testCommand: o.testCommand,
     exactEdits: f.tolerantEdits === false,
-    shellPrefix: env.cfg.shellSandbox === "off" ? undefined : shellPrefix(o.root, env.cfg.writablePaths),
+    shellPrefix: env.cfg.shellSandbox === "off" ? undefined : shellPrefix(o.root, env.cfg.writablePaths, undefined, env.cfg.hiddenPaths),
     syntaxCheck: f.evidence !== false,
     computer: env.cfg.computerUse,
     memory,
@@ -354,6 +355,10 @@ export async function createSession(env: Environment, opts: SessionOptions): Pro
     evidenceGate: f.evidence !== false && env.cfg.evidenceGate,
     gateRetries: env.cfg.gateRetries,
     resetAfterFailures: f.evidence === false ? 0 : env.cfg.resetAfterFailures,
+    failureMatchWindow: env.cfg.failureMatchWindow,
+    stuck: f.recoveries === false ? undefined : env.cfg.stuck,
+    budgetNoteAt: f.recoveries === false ? 0 : env.cfg.budgetNoteAt,
+    wallTimeoutMs: o.wallTimeoutMs,
     testCommand,
     memory: memory && { ...memory, recallLimit: env.cfg.recall.limit, links: f.memoryLinks !== false },
     parallelTools: f.parallelTools !== false,

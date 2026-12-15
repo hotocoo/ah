@@ -43,6 +43,7 @@ Common options:
   --yes                         Auto-approve writes (permission mode "auto")
   --read-only                   Only read tools
   --max-turns N                 Turn limit
+  --wall-timeout SECONDS        Wall-clock limit per run (a wrap-up note is sent at 80% of it)
   --feature KEY=true|false      Switch a harness feature for this run, repeatable (keys: see Settings > Features)
   --test-command CMD            Test command for run_tests and the completion gate (default: auto-detected)
   --budget USD                  Stop when spend exceeds USD (cloud models)
@@ -104,6 +105,11 @@ export function parseFeatures(items?: string[]): Partial<FeatureFlags> | undefin
   return out as Partial<FeatureFlags>;
 }
 
+const wallTimeoutMs = (sec: string) => {
+  if (!(Number(sec) > 0)) throw new Error(`--wall-timeout expects seconds > 0, got "${sec}"`);
+  return Number(sec) * 1000;
+};
+
 function common(argv: string[]) {
   return parseArgs({
     args: argv,
@@ -118,6 +124,7 @@ function common(argv: string[]) {
       yes: { type: "boolean" },
       "read-only": { type: "boolean" },
       "max-turns": { type: "string" },
+      "wall-timeout": { type: "string" },
       budget: { type: "string" },
       goal: { type: "string" },
       verbose: { type: "boolean", short: "v" },
@@ -146,6 +153,7 @@ async function cmdRun(argv: string[], interactive: boolean): Promise<number> {
     approve: askApproval(),
     maxTurns: v["max-turns"] ? Number(v["max-turns"]) : undefined,
     budgetUsd: v.budget ? Number(v.budget) : undefined,
+    wallTimeoutMs: v["wall-timeout"] ? wallTimeoutMs(v["wall-timeout"] as string) : undefined,
     onEvent: terminalRenderer({ verbose: Boolean(v.verbose), json: Boolean(v.json) }),
     signal: ac.signal,
   });

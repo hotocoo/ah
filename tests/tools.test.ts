@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { ToolRegistry } from "../src/tools/index.ts";
@@ -512,5 +512,43 @@ describe("bash state, jobs, container mode", () => {
   test("ctx.testCommand overrides detection in run_tests", async () => {
     ctx.testCommand = "echo custom-tests";
     expect((await run("run_tests", {})).content).toContain("custom-tests");
+  });
+});
+
+describe("hidden paths", () => {
+  test("a hidden path that contains the workspace is dropped; others kept", async () => {
+    const { hiddenRoots } = await import("../src/tools/sandbox.ts");
+    const base = mkdtempSync(join(tmpdir(), "ah-hid-"));
+    const ws = join(base, "ws");
+    const other = join(base, "answers");
+    mkdirSync(ws);
+    mkdirSync(other);
+    try {
+      const got = hiddenRoots(ws, [base, other, "/"]);
+      expect(got).toEqual([realpathSync(other)]);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  test.if(process.platform === "darwin")("sandboxed shell cannot read a hidden directory", async () => {
+    const { shellPrefix } = await import("../src/tools/sandbox.ts");
+    const { exec } = await import("../src/tools/shell.ts");
+    const base = mkdtempSync(join(tmpdir(), "ah-hid-"));
+    const ws = join(base, "ws");
+    const secret = join(base, "answers");
+    mkdirSync(ws);
+    mkdirSync(secret);
+    writeFileSync(join(secret, "key.txt"), "the answer");
+    try {
+      const prefix = shellPrefix(ws, [], "sandbox-exec", [secret]);
+      const r = await exec(`cat ${JSON.stringify(join(secret, "key.txt"))}; ls ${JSON.stringify(secret)}`, { root: ws, shellPrefix: prefix }, 10_000);
+      expect(r.stdout).not.toContain("the answer");
+      expect(r.stdout).not.toContain("key.txt");
+      const own = await exec("echo ok > f && cat f", { root: ws, shellPrefix: prefix }, 10_000);
+      expect(own.stdout.trim()).toBe("ok");
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
   });
 });
