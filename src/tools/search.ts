@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { IGNORED_DIRS } from "./fs.ts";
+import { spillPath } from "./spill.ts";
 import { lookupDir, num, rel, str, ToolError, truncate, type Tool } from "./types.ts";
 
 const MAX_RESULTS = 200;
@@ -78,7 +79,8 @@ export const grepTool: Tool = {
   summarize: (i) => `grep ${i.pattern}`,
   async run(input, ctx) {
     const pattern = str(input, "pattern");
-    const { abs: base, note } = lookupDir(ctx.root, input.path);
+    const spilled = spillPath(ctx, input.path);
+    const { abs: base, note } = spilled ? { abs: spilled, note: "" } : lookupDir(ctx.root, input.path);
     const context = num(input, "context", 0);
     const args = ["--line-number", "--no-heading", "--color=never", "--max-count=50", "--hidden"];
     for (const d of IGNORED_DIRS) args.push("--glob", `!${d}`);
@@ -86,7 +88,7 @@ export const grepTool: Tool = {
     if (context) args.push(`-C${context}`);
     if (input.files_only) args.push("-l");
     if (typeof input.glob === "string") args.push("--glob", input.glob);
-    args.push("--", pattern, relative(ctx.root, base) || ".");
+    args.push("--", pattern, spilled ?? (relative(ctx.root, base) || "."));
     const rgOut = await ripgrep(args, ctx.root, ctx.signal);
     if (rgOut !== null) {
       const clean = rgOut.trim().replace(/^\.\//gm, "");

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import { exec } from "./shell.ts";
-import { confine, rel, str, ToolError, truncate, type TodoItem, type Tool } from "./types.ts";
+import { confine, formatTodos, rel, str, ToolError, truncate, type TodoItem, type Tool } from "./types.ts";
 
 export const todoTool: Tool = {
   readOnly: true,
@@ -29,8 +29,7 @@ export const todoTool: Tool = {
   async run(input, ctx) {
     const todos = input.todos as TodoItem[];
     ctx.todos.splice(0, ctx.todos.length, ...todos);
-    const mark = { pending: "[ ]", in_progress: "[~]", completed: "[x]" } as const;
-    return { content: todos.map((t) => `${mark[t.status]} ${t.content}`).join("\n") || "[no todos]" };
+    return { content: formatTodos(todos) || "[no todos]" };
   },
 };
 

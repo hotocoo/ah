@@ -312,6 +312,8 @@ export async function createSession(env: Environment, opts: SessionOptions): Pro
     exactEdits: f.tolerantEdits === false,
     shellPrefix: env.cfg.shellSandbox === "off" ? undefined : shellPrefix(o.root, env.cfg.writablePaths, undefined, env.cfg.hiddenPaths),
     syntaxCheck: f.evidence !== false,
+    evidence: f.evidence !== false,
+    fullOutputs: f.contextSizing === false,
     computer: env.cfg.computerUse,
     memory,
     media: o.media ?? buildMedia(env.cfg, env.registry, { provider, model, contextWindow: context.window }),

@@ -1,6 +1,8 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, relative, resolve, sep } from "node:path";
+import { IGNORED_DIRS } from "./fs.ts";
+import { spillOutput } from "./spill.ts";
 import { MAX_OUTPUT_CHARS, num, str, ToolError, truncate, type Tool, type ToolContext } from "./types.ts";
 
 // Commands that are never run without explicit approval, even in auto mode.
@@ -137,12 +139,13 @@ export async function exec(command: string, ctx: ShellCtx, timeoutMs: number): P
   return { stdout, stderr, code: timedOut ? null : code, timedOut, durationMs: performance.now() - start };
 }
 
-export const formatExec = (r: ExecResult) => {
+export const formatExec = (r: ExecResult, ctx?: ToolContext) => {
   const parts = [];
   if (r.stdout) parts.push(r.stdout.trimEnd());
   if (r.stderr) parts.push(`[stderr]\n${r.stderr.trimEnd()}`);
   parts.push(r.timedOut ? "[timed out]" : `[exit ${r.code}]`);
-  return truncate(parts.join("\n"));
+  const text = parts.join("\n");
+  return ctx ? spillOutput(ctx, text) : truncate(text);
 };
 
 const shq = (v: string) => `'${v.replace(/'/g, `'\\''`)}'`;
@@ -247,13 +250,13 @@ function startJob(command: string, ctx: ToolContext): Job {
 }
 
 // New output since the last read plus status.
-function readJob(job: Job): string {
+function readJob(job: Job, ctx: ToolContext): string {
   const from = Math.max(job.read, job.dropped);
   const fresh = job.buf.slice(from - job.dropped);
   const lost = from > job.read ? `[${from - job.read} chars of earlier output dropped]\n` : "";
   job.read = job.dropped + job.buf.length;
   const status = job.code === undefined ? "[running]" : `[exited ${job.code}]`;
-  return truncate(`${lost}${fresh.trimEnd()}`) + `\n${job.id} ${status}`;
+  return spillOutput(ctx, `${lost}${fresh.trimEnd()}`) + `\n${job.id} ${status}`;
 }
 
 const findJob = (ctx: ToolContext, input: Record<string, unknown>): Job => {
@@ -272,7 +275,7 @@ export const bashOutputTool: Tool = {
   },
   summarize: (i) => `bash output ${i.id}`,
   async run(input, ctx) {
-    return { content: readJob(findJob(ctx, input)) };
+    return { content: readJob(findJob(ctx, input), ctx) };
   },
 };
 
@@ -298,7 +301,7 @@ export const bashTool: Tool = {
   spec: {
     name: "bash",
     description:
-      "Run a shell command (non-interactive, no TTY). Use for builds, tests, git, package managers. The working directory (cd) and exported variables persist between calls; the first call starts in the workspace root. Output is truncated to 30k chars. Commands are killed at the timeout: start servers and other long-running commands with background: true (returns a job id and the first output), then poll with bash_output and stop with bash_kill.",
+      "Run a shell command (non-interactive, no TTY). Use for builds, tests, git, package managers. The working directory (cd) and exported variables persist between calls; the first call starts in the workspace root. Output over 30k chars is cut to its head and tail; the full text is saved to a file you can read_file or grep. Commands are killed at the timeout: start servers and other long-running commands with background: true (returns a job id and the first output), then poll with bash_output and stop with bash_kill.",
     inputSchema: {
       type: "object",
       properties: {
@@ -316,7 +319,7 @@ export const bashTool: Tool = {
     if (input.background === true) {
       const job = startJob(command, ctx);
       await Promise.race([job.proc.exited, Bun.sleep(BG_FIRST_OUTPUT_MS)]);
-      return { content: `started ${job.id}\n${readJob(job)}` };
+      return { content: `started ${job.id}\n${readJob(job, ctx)}` };
     }
     const t = num(input, "timeout_ms", ctx.bashTimeoutMs);
     const ms = t < SECONDS_BELOW_MS ? t * 1000 : t;
@@ -331,15 +334,17 @@ export const bashTool: Tool = {
     // Name the cause, so the model does not retry a write the sandbox will always refuse.
     const note = ctx.shellPrefix && /Operation not permitted/.test(r.stderr) ? "\n[workspace-only shell: writes are allowed only inside the workspace, temp dirs and tool caches]" : "";
     const hint = r.timedOut ? `\n[timed out after ${Math.round(ms / 1000)}s; long commands: background: true, then bash_output]` : "";
-    return { content: formatExec(r) + hint + note + (r.code === 127 ? missingCommandHint(r.stderr) : ""), isError: r.timedOut || r.code !== 0, ...(changedFiles.length ? { changedFiles } : {}) };
+    return { content: formatExec(r, ctx) + hint + note + (r.code === 127 ? missingCommandHint(r.stderr) : ""), isError: r.timedOut || r.code !== 0, ...(changedFiles.length ? { changedFiles } : {}) };
   },
 };
 
 // Files a shell command wrote (heredocs, sed -i, generators), so the evidence ledger sees them
 // like edits: in a git workspace, files git reports as changed or new whose mtime is at or after
-// the command's start. ponytail: git repos only; a non-git workspace would need an mtime walk.
+// the command's start; without git, an mtime walk of the workspace (heavy dirs skipped, scan capped).
+const MAX_WALK_FILES = 20_000; // files stat-ed by the non-git fallback
 async function shellWrites(ctx: ToolContext, since: number): Promise<string[]> {
-  if (!existsSync(join(ctx.root, ".git"))) return [];
+  if (ctx.evidence === false) return [];
+  if (!existsSync(join(ctx.root, ".git"))) return walkWrites(ctx.root, since);
   const st = await exec("git status --porcelain -uall -z", { root: ctx.root, signal: ctx.signal }, 10_000);
   if (st.code !== 0) return [];
   const out: string[] = [];
@@ -352,6 +357,35 @@ async function shellWrites(ctx: ToolContext, since: number): Promise<string[]> {
       /* gone again */
     }
   }
+  return out;
+}
+
+export function walkWrites(root: string, since: number): string[] {
+  const out: string[] = [];
+  let seen = 0;
+  const walk = (dir: string) => {
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (seen >= MAX_WALK_FILES) return;
+      const p = join(dir, e.name);
+      if (e.isDirectory()) {
+        if (!IGNORED_DIRS.has(e.name)) walk(p);
+      } else if (e.isFile()) {
+        seen++;
+        try {
+          if (statSync(p).mtimeMs >= since) out.push(relative(root, p));
+        } catch {
+          /* gone again */
+        }
+      }
+    }
+  };
+  walk(root);
   return out;
 }
 
@@ -436,6 +470,6 @@ export const runTestsTool: Tool = {
     if (!base) throw new ToolError("could not detect a test command; pass `command`");
     const cmd = input.filter ? withFilter(base, String(input.filter)) : base;
     const r = await exec(cmd, ctx, Math.max(ctx.bashTimeoutMs, 300_000));
-    return { content: `$ ${cmd}\n${formatExec(r)}`, isError: r.timedOut || r.code !== 0 };
+    return { content: `$ ${cmd}\n${formatExec(r, ctx)}`, isError: r.timedOut || r.code !== 0 };
   },
 };

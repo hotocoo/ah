@@ -1,6 +1,7 @@
 import type { ToolSpec } from "../core/types.ts";
 import { editFileTool, listDirTool, multiEditTool, readFileTool, writeFileTool } from "./fs.ts";
 import { advisorTool, generate3dTool, generateImageTool, gitTool, todoTool, webFetchTool } from "./misc.ts";
+import { applyPatchTool } from "./patch.ts";
 import { graphTool } from "./graph.ts";
 import { computerTool, screenshotTool } from "./computer.ts";
 import { memorySaveTool, memorySearchTool } from "./memory.ts";
@@ -14,6 +15,7 @@ export const ALL_TOOLS: Tool[] = [
   writeFileTool,
   editFileTool,
   multiEditTool,
+  applyPatchTool,
   listDirTool,
   globTool,
   grepTool,

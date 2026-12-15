@@ -2,7 +2,7 @@ import { addUsage, emptyUsage, textOf, toolCallsOf, type ContentBlock, type Mess
 import { ProviderError, type Provider } from "../providers/provider.ts";
 import { addCost, costOf, type Pricing } from "../telemetry/pricing.ts";
 import type { ToolRegistry, PermissionMode } from "../tools/index.ts";
-import type { ApprovalFn, ToolContext } from "../tools/types.ts";
+import { formatTodos, type ApprovalFn, type ToolContext } from "../tools/types.ts";
 import { RepetitionGuard } from "./repetition.ts";
 import { recoverToolCalls, textProtocolInstructions, toTextProtocol } from "./toolcall-parser.ts";
 import { COMPACTION_PROMPT, elideOldToolResults, estimateTokens, renderTranscript, safeCutIndex, stripThinking } from "./context.ts";
@@ -741,6 +741,12 @@ export class Agent {
     this.emit({ type: "evidence", runId: this.runId, verdict, surprises: this.ledger.surprises, checksPassed: this.ledger.checksPassed, checksFailed: this.ledger.checksFailed, lessons: lessons.map((l) => l.text), t: Date.now() });
   }
 
+  // The session's todo list, re-stated after compaction: the model-written summary may drop it.
+  private todoBlock(): string {
+    const t = this.o.toolContext.todos;
+    return t.length ? `\n<todos source="todo_write">\n${formatTodos(t)}\n</todos>\n` : "";
+  }
+
   // Keeps the context under budget: first elide old tool output, then summarise.
   private async maybeCompact(force: boolean) {
     const window = this.o.contextWindow;
@@ -783,7 +789,7 @@ export class Agent {
     this.o.toolContext.readCache?.clear();
     this.messages = stripThinking([
       // The task verbatim, harness-observed facts, then the model's own summary (D30).
-      { role: "user", content: [{ type: "text", text: `[Earlier conversation compacted]\n<task>\n${this.task}\n</task>\n\n<evidence source="harness">\n${this.ledger.snapshot()}\n</evidence>\n\n<notes source="model">\n${summary}\n</notes>` }] },
+      { role: "user", content: [{ type: "text", text: `[Earlier conversation compacted]\n<task>\n${this.task}\n</task>\n\n<evidence source="harness">\n${this.ledger.snapshot()}\n</evidence>\n${this.todoBlock()}\n<notes source="model">\n${summary}\n</notes>` }] },
       ...(tail[0]?.role === "assistant" ? [] : [{ role: "assistant" as const, content: [{ type: "text" as const, text: "Understood. Continuing from these notes." }] }]),
       ...tail,
     ]);

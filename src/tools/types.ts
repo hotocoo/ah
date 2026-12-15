@@ -35,6 +35,10 @@ export interface ToolContext {
   media: MediaServices;
   exactEdits?: boolean; // disable indentation-tolerant matching (ablation)
   syntaxCheck?: boolean; // in-process syntax check after writes (default on)
+  evidence?: boolean; // evidence-ledger helpers (mtime walk for shell writes outside git; default on)
+  fullOutputs?: boolean; // disable the default read window and the output spill (ablation of contextSizing)
+  // Where over-long bash/run_tests output is written in full (made on first use, removed at process exit).
+  spill?: { dir: string; n: number };
   env?: Record<string, string>;
   // Optional container runner: when set, shell commands execute through it (bench docker sandbox).
   shellPrefix?: string[];
@@ -52,6 +56,9 @@ export interface ToolContext {
   // Second opinion from the configured advisor model (set only when one is configured).
   advise?: (question?: string) => Promise<string>;
 }
+
+export const TODO_MARK = { pending: "[ ]", in_progress: "[~]", completed: "[x]" } as const;
+export const formatTodos = (todos: TodoItem[]) => todos.map((t) => `${TODO_MARK[t.status]} ${t.content}`).join("\n");
 
 export interface Tool {
   spec: ToolSpec;

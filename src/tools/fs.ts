@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import { applyEditTolerant } from "./edit-match.ts";
+import { spillPath } from "./spill.ts";
 import { confine, lookupDir, num, rel, str, ToolError, truncate, type Tool, type ToolContext } from "./types.ts";
 
 const IMAGE_TYPES: Record<string, string> = {
@@ -11,6 +12,8 @@ const IMAGE_TYPES: Record<string, string> = {
   ".webp": "image/webp",
 };
 const MAX_READ_LINES = 2000;
+// Without a limit, a longer file is shown as this window and the model pages on with offset/limit.
+export const DEFAULT_READ_LINES = 400;
 const RECENT_READS = 3; // a repeat within this many reads gets a pointer instead of the content
 const MAX_LINE_CHARS = 2000;
 const MAX_READ_CHARS = 100_000;
@@ -93,7 +96,7 @@ const NEEDS_READ_LINES = 400;
 // saw that text, e.g. in grep output). Otherwise the model is editing from a wrong picture of the
 // file: refuse, but return the file (numbered, as read_file shows it) and count it as read, so
 // the retry needs no separate read turn.
-function needsRead(path: unknown, abs: string, text: string, ctx: ToolContext): never {
+export function needsRead(path: unknown, abs: string, text: string, ctx: ToolContext): never {
   ctx.readFiles.add(abs);
   const lines = text.split("\n");
   const more = lines.length > NEEDS_READ_LINES ? `\n[showing lines 1-${NEEDS_READ_LINES} of ${lines.length}; read_file with offset shows the rest]` : "";
@@ -111,14 +114,15 @@ export const readFileTool: Tool = {
       properties: {
         path: { type: "string", description: "Path relative to the workspace root" },
         offset: { type: "integer", description: "1-based line to start at", minimum: 1 },
-        limit: { type: "integer", description: `Max lines (default ${MAX_READ_LINES})`, minimum: 1 },
+        limit: { type: "integer", description: `Max lines (default ${DEFAULT_READ_LINES}; pass offset/limit to page through longer files)`, minimum: 1 },
       },
       required: ["path"],
     },
   },
   summarize: (i) => `read ${i.path}`,
   async run(input, ctx) {
-    const abs = confine(ctx.root, input.path);
+    // Spilled bash output lives outside the workspace; only that session dir is readable.
+    const abs = spillPath(ctx, input.path) ?? confine(ctx.root, input.path);
     if (!existsSync(abs)) notFound(ctx.root, input.path);
     // A directory gets its listing rather than an error: that is what the model wanted to see.
     if (statSync(abs).isDirectory()) {
@@ -132,10 +136,11 @@ export const readFileTool: Tool = {
     if (isBinary(buf)) return { content: `binary file ${input.path} (${buf.length} bytes) not shown` };
     const lines = buf.toString("utf8").split("\n");
     const offset = num(input, "offset", 1);
-    const limit = num(input, "limit", MAX_READ_LINES);
+    const windowed = input.limit === undefined && !ctx.fullOutputs;
+    const limit = num(input, "limit", windowed ? DEFAULT_READ_LINES : MAX_READ_LINES);
     const slice = lines.slice(offset - 1, offset - 1 + limit);
     const body = numbered(slice, offset);
-    const more = offset - 1 + slice.length < lines.length ? `\n[showing lines ${offset}-${offset + slice.length - 1} of ${lines.length}]` : "";
+    const more = offset - 1 + slice.length < lines.length ? `\n[showing lines ${offset}-${offset + slice.length - 1} of ${lines.length}; pass offset/limit for more]` : "";
     const content = truncate(body || "[empty file]", MAX_READ_CHARS) + more;
     // A repeat read of unchanged content costs context and teaches nothing new.
     const key = `${abs}:${offset}:${limit}`;
