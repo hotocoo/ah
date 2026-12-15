@@ -6,7 +6,7 @@ import { computerTool, screenshotTool } from "./computer.ts";
 import { memorySaveTool, memorySearchTool } from "./memory.ts";
 import { validate } from "./schema.ts";
 import { globTool, grepTool } from "./search.ts";
-import { bashTool, isDangerousCommand, runTestsTool } from "./shell.ts";
+import { bashKillTool, bashOutputTool, bashTool, isDangerousCommand, runTestsTool } from "./shell.ts";
 import { ToolError, type Tool, type ToolContext, type ToolOutput } from "./types.ts";
 
 export const ALL_TOOLS: Tool[] = [
@@ -19,6 +19,8 @@ export const ALL_TOOLS: Tool[] = [
   grepTool,
   graphTool,
   bashTool,
+  bashOutputTool,
+  bashKillTool,
   runTestsTool,
   gitTool,
   advisorTool,

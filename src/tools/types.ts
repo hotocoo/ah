@@ -38,6 +38,12 @@ export interface ToolContext {
   env?: Record<string, string>;
   // Optional container runner: when set, shell commands execute through it (bench docker sandbox).
   shellPrefix?: string[];
+  // bash state kept between calls (cwd + exported vars); created lazily by bashTool.
+  shell?: { cwd: string; env: Record<string, string> };
+  // Background bash jobs of this session, by id.
+  jobs?: Map<string, import("./shell.ts").Job>;
+  // `--test-command`: overrides detectTestCommand for run_tests.
+  testCommand?: string;
   // Desktop control: off (tools hidden), ask (every action approved), auto.
   computer?: "off" | "ask" | "auto";
   // Persistent memory; scopes[0] is where new memories are written.

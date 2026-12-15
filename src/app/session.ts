@@ -227,6 +227,7 @@ export interface SessionOptions {
   preset?: string; // name in cfg.presets; explicit options win over it
   params?: Record<string, unknown>; // per-invocation request-body fields (e.g. `--param`), merged last
   generation?: GenerationOverrides; // per-session reasoning effort, sampling and output cap (web app, CLI flags)
+  testCommand?: string; // `--test-command`: replaces the detected one (run_tests, evidence gate, project facts)
   toolContextExtras?: Partial<AgentOptions["toolContext"]>;
 }
 
@@ -284,8 +285,9 @@ export async function createSession(env: Environment, opts: SessionOptions): Pro
   const tools = new ToolRegistry([...ALL_TOOLS, ...(loaded?.tools ?? [])]);
   // Compact profile when the window is small relative to the prompt + tool definitions.
   const projectInfo = f.projectFacts === false ? undefined : projectFacts(o.root);
+  if (projectInfo && o.testCommand) projectInfo.testCommand = o.testCommand;
   const project = projectInfo ? renderProjectFacts(projectInfo) : undefined;
-  const testCommand = projectInfo ? projectInfo.testCommand : detectTestCommand(o.root);
+  const testCommand = o.testCommand ?? (projectInfo ? projectInfo.testCommand : detectTestCommand(o.root));
   const memory = f.memory !== false && env.memory ? { store: env.memory, scopes: [o.root, "global"] } : undefined;
   const mode = o.mode ?? env.cfg.permissionMode;
   // Coaching reads past runs, so it follows the memory switch (bench trials stay independent).
@@ -304,6 +306,8 @@ export async function createSession(env: Environment, opts: SessionOptions): Pro
     bashTimeoutMs: env.cfg.bashTimeoutMs,
     todos: [],
     readFiles: new Set<string>(),
+    shell: { cwd: o.root, env: {} },
+    testCommand: o.testCommand,
     exactEdits: f.tolerantEdits === false,
     shellPrefix: env.cfg.shellSandbox === "off" ? undefined : shellPrefix(o.root, env.cfg.writablePaths),
     syntaxCheck: f.evidence !== false,

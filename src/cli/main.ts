@@ -2,6 +2,8 @@
 import { sandboxKind } from "../tools/sandbox.ts";
 import { parseArgs } from "node:util";
 import { createInterface } from "node:readline/promises";
+import { FEATURES, type FeatureFlags } from "../config.ts";
+import { killAllJobs } from "../tools/shell.ts";
 import { buildEnvironment, createSession, autoSelectModel, resolveReviewer, type Environment } from "../app/session.ts";
 import { runtimeBinaries } from "../runtimes/discover.ts";
 import { sampleHardware } from "../runtimes/hardware.ts";
@@ -41,6 +43,8 @@ Common options:
   --yes                         Auto-approve writes (permission mode "auto")
   --read-only                   Only read tools
   --max-turns N                 Turn limit
+  --feature KEY=true|false      Switch a harness feature for this run, repeatable (keys: see Settings > Features)
+  --test-command CMD            Test command for run_tests and the completion gate (default: auto-detected)
   --budget USD                  Stop when spend exceeds USD (cloud models)
   --goal CONDITION              Keep working until an independent check says CONDITION holds
   -v, --verbose                 Per-turn stats and reasoning
@@ -86,6 +90,20 @@ export function parseParams(items?: string[]): Record<string, unknown> | undefin
   return out;
 }
 
+// "k=true" -> { k: true }; keys must be in FEATURES.
+export function parseFeatures(items?: string[]): Partial<FeatureFlags> | undefined {
+  if (!items?.length) return undefined;
+  const keys: string[] = FEATURES.map((f) => f.key);
+  const out: Record<string, boolean> = {};
+  for (const item of items) {
+    const [k, val] = item.split("=");
+    if (!k || !keys.includes(k)) throw new Error(`--feature: unknown key "${k}"; keys: ${keys.join(", ")}`);
+    if (val !== "true" && val !== "false") throw new Error(`--feature ${k} expects true or false, got "${val}"`);
+    out[k] = val === "true";
+  }
+  return out as Partial<FeatureFlags>;
+}
+
 function common(argv: string[]) {
   return parseArgs({
     args: argv,
@@ -94,6 +112,8 @@ function common(argv: string[]) {
       model: { type: "string", short: "m" },
       preset: { type: "string", short: "p" },
       param: { type: "string", multiple: true },
+      feature: { type: "string", multiple: true },
+      "test-command": { type: "string" },
       cwd: { type: "string", short: "C" },
       yes: { type: "boolean" },
       "read-only": { type: "boolean" },
@@ -119,6 +139,8 @@ async function cmdRun(argv: string[], interactive: boolean): Promise<number> {
     model: v.model as string | undefined,
     preset: v.preset as string | undefined,
     params: parseParams(v.param as string[] | undefined),
+    features: parseFeatures(v.feature as string[] | undefined),
+    testCommand: v["test-command"] as string | undefined,
     root,
     mode: v["read-only"] ? "read-only" : v.yes ? "auto" : undefined,
     approve: askApproval(),
@@ -166,6 +188,7 @@ async function cmdRun(argv: string[], interactive: boolean): Promise<number> {
       if (d) process.stdout.write(`${renderDream(d)}\n`);
     }
   }
+  killAllJobs();
   await env.telemetry.flush();
   return code;
 }

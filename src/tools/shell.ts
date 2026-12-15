@@ -1,6 +1,7 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { delimiter, join, resolve, sep } from "node:path";
-import { num, str, ToolError, truncate, type Tool, type ToolContext } from "./types.ts";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join, relative, resolve, sep } from "node:path";
+import { MAX_OUTPUT_CHARS, num, str, ToolError, truncate, type Tool, type ToolContext } from "./types.ts";
 
 // Commands that are never run without explicit approval, even in auto mode.
 const DANGEROUS = [
@@ -9,14 +10,21 @@ const DANGEROUS = [
   /\bdd\s+.*of=\/dev\//,
   /:\(\)\s*\{\s*:\|:&\s*\};:/, // fork bomb
   /\bgit\s+push\s+.*--force\b/,
-  /\bgit\s+reset\s+--hard\b/,
   /\bchmod\s+-R\s+777\s+\//,
-  /\b(shutdown|reboot|halt)\b/,
   /curl[^|]*\|\s*(sudo\s+)?(ba|z)?sh\b/,
+];
+// Approval-worthy on a host; in a container the container is the sandbox, so skipped there.
+const HOST_ONLY_DANGEROUS = [
+  /\bgit\s+reset\s+--hard\b/,
+  // Command word only (segment start, or after sudo), not `grep halt file.c`.
+  /(^|[;&|\n])\s*(sudo\s+)?(shutdown|reboot|halt)\b/,
   /\bsudo\b/,
 ];
+// AH_CONTAINER=1 forces container mode, =0 forces host mode; otherwise /.dockerenv decides.
+export const inContainer = (): boolean => (process.env.AH_CONTAINER !== undefined ? process.env.AH_CONTAINER === "1" : existsSync("/.dockerenv"));
 
-export const isDangerousCommand = (cmd: string, root?: string): boolean => DANGEROUS.some((r) => r.test(cmd)) || (root !== undefined && deletesRoot(cmd, root));
+export const isDangerousCommand = (cmd: string, root?: string): boolean =>
+  DANGEROUS.some((r) => r.test(cmd)) || (!inContainer() && HOST_ONLY_DANGEROUS.some((r) => r.test(cmd))) || (root !== undefined && deletesRoot(cmd, root));
 
 // A recursive delete whose target is the workspace root or one of its ancestors (`rm -rf .`,
 // `rm -rf /abs/root`, `rm -rf ..`): it would destroy the whole workspace. Found when a small model
@@ -97,16 +105,14 @@ async function drain(stream: ReadableStream<Uint8Array>, stop: Promise<void>): P
   return out;
 }
 
-export async function exec(command: string, ctx: Pick<ToolContext, "root" | "signal" | "env" | "shellPrefix">, timeoutMs: number): Promise<ExecResult> {
+type ShellCtx = Pick<ToolContext, "root" | "signal" | "env" | "shellPrefix">;
+const spawnEnv = (ctx: ShellCtx) => ({ ...scrubbedEnv(process.env), ...ctx.env, CI: "1", NO_COLOR: "1", TERM: "dumb" });
+const spawnShell = (command: string, ctx: ShellCtx) =>
+  Bun.spawn(ctx.shellPrefix ? [...ctx.shellPrefix, "sh", "-c", command] : ["sh", "-c", command], { cwd: ctx.root, stdout: "pipe", stderr: "pipe", stdin: "ignore", env: spawnEnv(ctx) });
+
+export async function exec(command: string, ctx: ShellCtx, timeoutMs: number): Promise<ExecResult> {
   const start = performance.now();
-  const argv = ctx.shellPrefix ? [...ctx.shellPrefix, "sh", "-c", command] : ["sh", "-c", command];
-  const proc = Bun.spawn(argv, {
-    cwd: ctx.root,
-    stdout: "pipe",
-    stderr: "pipe",
-    stdin: "ignore",
-    env: { ...scrubbedEnv(process.env), ...ctx.env, CI: "1", NO_COLOR: "1", TERM: "dumb" },
-  });
+  const proc = spawnShell(command, ctx);
   let timedOut = false;
   let release!: () => void;
   // After a kill, give pipes a moment to flush, then stop waiting on them.
@@ -139,32 +145,193 @@ export const formatExec = (r: ExecResult) => {
   return truncate(parts.join("\n"));
 };
 
+const shq = (v: string) => `'${v.replace(/'/g, `'\\''`)}'`;
+// Never persisted between bash calls: shell-managed, or secrets.
+const VOLATILE_ENV = new Set(["PWD", "OLDPWD", "SHLVL", "_"]);
+const BG_FIRST_OUTPUT_MS = 2000; // how long a background start waits for first output
+const MAX_JOB_BUFFER = MAX_OUTPUT_CHARS * 4; // per-job output kept; oldest dropped beyond it
+const SECONDS_BELOW_MS = 1000; // timeout_ms below this is read as seconds (small models)
+
+const within = (dir: string, base: string) => {
+  const r = relative(base, dir);
+  return r === "" || (!r.startsWith("..") && !r.startsWith(sep));
+};
+const real = (p: string) => {
+  try {
+    return realpathSync(p);
+  } catch {
+    return resolve(p);
+  }
+};
+
+// Per-call `sh -c` stays; cwd and exported vars carry over by cd-ing to the saved cwd and
+// dumping `pwd` + `env` to a temp file from an EXIT trap (so `exit N` and failures still save,
+// and stdout stays clean). shortcut: env values with newlines are not persisted.
+function wrapWithState(command: string, cwd: string, stateFile: string): string {
+  return `cd ${shq(cwd)} || exit 1\ntrap "{ pwd; env; } >${shq(stateFile)} 2>/dev/null" EXIT\n${command}`;
+}
+
+function saveState(ctx: ToolContext, stateFile: string, before: Record<string, string>): void {
+  const st = ctx.shell!;
+  let raw: string;
+  try {
+    raw = readFileSync(stateFile, "utf8");
+  } catch {
+    return; // sandboxed write refused or shell killed: keep the old state
+  } finally {
+    rmSync(stateFile, { force: true });
+  }
+  const [cwd, ...lines] = raw.split("\n");
+  // Only inside the workspace or a temp dir; anywhere else resets to root.
+  if (cwd && existsSync(cwd)) {
+    const d = real(cwd);
+    st.cwd = within(d, real(ctx.root)) || within(d, real(tmpdir())) ? cwd : ctx.root;
+  }
+  const seen = new Set<string>();
+  for (const line of lines) {
+    const eq = line.indexOf("=");
+    const k = line.slice(0, eq);
+    if (eq <= 0 || !/^[A-Za-z_]\w*$/.test(k)) continue; // continuation line of a multi-line value
+    seen.add(k);
+    if (VOLATILE_ENV.has(k) || SECRET_NAME.test(k)) continue;
+    const v = line.slice(eq + 1);
+    if (before[k] !== v) st.env[k] = v;
+  }
+  for (const k of Object.keys(st.env)) if (!seen.has(k)) delete st.env[k]; // unset
+}
+
+export interface Job {
+  id: string;
+  command: string;
+  proc: ReturnType<typeof spawnShell>;
+  buf: string;
+  dropped: number; // chars discarded from the front of buf
+  read: number; // absolute offset already returned
+  code: number | null | undefined; // undefined while running
+}
+const liveJobs = new Set<Job>();
+export function killAllJobs(): void {
+  for (const j of liveJobs) killTree(j.proc.pid);
+  liveJobs.clear();
+}
+process.on("exit", killAllJobs);
+
+function startJob(command: string, ctx: ToolContext): Job {
+  const st = (ctx.shell ??= { cwd: ctx.root, env: {} });
+  const jobs = (ctx.jobs ??= new Map());
+  const proc = spawnShell(`cd ${shq(st.cwd)} || exit 1\n${command}`, { ...ctx, env: { ...ctx.env, ...st.env } });
+  const job: Job = { id: `job${jobs.size + 1}`, command, proc, buf: "", dropped: 0, read: 0, code: undefined };
+  jobs.set(job.id, job);
+  liveJobs.add(job);
+  const pump = async (stream: ReadableStream<Uint8Array>) => {
+    const dec = new TextDecoder();
+    try {
+      for await (const chunk of stream) {
+        job.buf += dec.decode(chunk, { stream: true });
+        if (job.buf.length > MAX_JOB_BUFFER) {
+          const cut = job.buf.length - MAX_JOB_BUFFER;
+          job.buf = job.buf.slice(cut);
+          job.dropped += cut;
+        }
+      }
+    } catch {
+      /* stream closed */
+    }
+  };
+  void Promise.all([pump(proc.stdout), pump(proc.stderr)]);
+  void proc.exited.then((c) => {
+    job.code = c;
+    liveJobs.delete(job);
+  });
+  return job;
+}
+
+// New output since the last read plus status.
+function readJob(job: Job): string {
+  const from = Math.max(job.read, job.dropped);
+  const fresh = job.buf.slice(from - job.dropped);
+  const lost = from > job.read ? `[${from - job.read} chars of earlier output dropped]\n` : "";
+  job.read = job.dropped + job.buf.length;
+  const status = job.code === undefined ? "[running]" : `[exited ${job.code}]`;
+  return truncate(`${lost}${fresh.trimEnd()}`) + `\n${job.id} ${status}`;
+}
+
+const findJob = (ctx: ToolContext, input: Record<string, unknown>): Job => {
+  const id = str(input, "id");
+  const job = ctx.jobs?.get(id);
+  if (!job) throw new ToolError(`no such job: ${id}. Jobs: ${[...(ctx.jobs?.keys() ?? [])].join(", ") || "none"}`);
+  return job;
+};
+
+export const bashOutputTool: Tool = {
+  readOnly: true,
+  spec: {
+    name: "bash_output",
+    description: "Output a background bash job produced since the last read, plus whether it is still running or its exit code.",
+    inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
+  },
+  summarize: (i) => `bash output ${i.id}`,
+  async run(input, ctx) {
+    return { content: readJob(findJob(ctx, input)) };
+  },
+};
+
+export const bashKillTool: Tool = {
+  readOnly: false,
+  spec: {
+    name: "bash_kill",
+    description: "Kill a background bash job (and everything it started).",
+    inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
+  },
+  summarize: (i) => `bash kill ${i.id}`,
+  async run(input, ctx) {
+    const job = findJob(ctx, input);
+    if (job.code !== undefined) return { content: `${job.id} already exited ${job.code}` };
+    killTree(job.proc.pid);
+    await job.proc.exited;
+    return { content: `${job.id} killed` };
+  },
+};
+
 export const bashTool: Tool = {
   readOnly: false,
   spec: {
     name: "bash",
     description:
-      "Run a shell command in the workspace root (non-interactive, no TTY). Use for builds, tests, git, package managers. Output is truncated to 30k chars. Avoid long-running servers; they are killed at the timeout.",
+      "Run a shell command (non-interactive, no TTY). Use for builds, tests, git, package managers. The working directory (cd) and exported variables persist between calls; the first call starts in the workspace root. Output is truncated to 30k chars. Commands are killed at the timeout: start servers and other long-running commands with background: true (returns a job id and the first output), then poll with bash_output and stop with bash_kill.",
     inputSchema: {
       type: "object",
       properties: {
         command: { type: "string" },
         // Small models often pass seconds here; values under 1000 are read as seconds.
         timeout_ms: { type: "integer", minimum: 1, maximum: 600000 },
+        background: { type: "boolean" },
       },
       required: ["command"],
     },
   },
-  summarize: (i) => `$ ${i.command}`,
+  summarize: (i) => `$ ${i.command}${i.background ? " &" : ""}`,
   async run(input, ctx) {
     const command = str(input, "command");
+    if (input.background === true) {
+      const job = startJob(command, ctx);
+      await Promise.race([job.proc.exited, Bun.sleep(BG_FIRST_OUTPUT_MS)]);
+      return { content: `started ${job.id}\n${readJob(job)}` };
+    }
     const t = num(input, "timeout_ms", ctx.bashTimeoutMs);
+    const ms = t < SECONDS_BELOW_MS ? t * 1000 : t;
+    const st = (ctx.shell ??= { cwd: ctx.root, env: {} });
+    const sctx = { ...ctx, env: { ...ctx.env, ...st.env } };
+    const before = spawnEnv(sctx);
+    const stateFile = join(tmpdir(), `ah-sh-${crypto.randomUUID()}`);
     const started = Date.now();
-    const r = await exec(command, ctx, t < 1000 ? t * 1000 : t);
+    const r = await exec(wrapWithState(command, st.cwd, stateFile), sctx, ms);
+    saveState(ctx, stateFile, before);
     const changedFiles = await shellWrites(ctx, started);
     // Name the cause, so the model does not retry a write the sandbox will always refuse.
     const note = ctx.shellPrefix && /Operation not permitted/.test(r.stderr) ? "\n[workspace-only shell: writes are allowed only inside the workspace, temp dirs and tool caches]" : "";
-    return { content: formatExec(r) + note + (r.code === 127 ? missingCommandHint(r.stderr) : ""), isError: r.timedOut || r.code !== 0, ...(changedFiles.length ? { changedFiles } : {}) };
+    const hint = r.timedOut ? `\n[timed out after ${Math.round(ms / 1000)}s; long commands: background: true, then bash_output]` : "";
+    return { content: formatExec(r) + hint + note + (r.code === 127 ? missingCommandHint(r.stderr) : ""), isError: r.timedOut || r.code !== 0, ...(changedFiles.length ? { changedFiles } : {}) };
   },
 };
 
@@ -265,7 +432,7 @@ export const runTestsTool: Tool = {
   },
   summarize: (i) => `run tests ${i.command ?? ""} ${i.filter ?? ""}`.trim(),
   async run(input, ctx) {
-    const base = (input.command as string | undefined) ?? detectTestCommand(ctx.root);
+    const base = (input.command as string | undefined) ?? ctx.testCommand ?? detectTestCommand(ctx.root);
     if (!base) throw new ToolError("could not detect a test command; pass `command`");
     const cmd = input.filter ? withFilter(base, String(input.filter)) : base;
     const r = await exec(cmd, ctx, Math.max(ctx.bashTimeoutMs, 300_000));

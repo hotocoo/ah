@@ -443,3 +443,74 @@ test("a repeat read long after the first returns the content again", async () =>
   for (let i = 0; i < 3; i++) await run("read_file", { path: "b.ts", offset: i + 1 }); // other reads in between
   expect((await run("read_file", { path: "src/a.ts" })).content).toContain("return a - b");
 });
+
+describe("bash state, jobs, container mode", () => {
+  test("cwd and exported vars persist; secrets and PWD do not", async () => {
+    mkdirSync(join(root, "sub"));
+    await run("bash", { command: "cd sub; export FOO=bar; export MY_TOKEN=x" });
+    const r = await run("bash", { command: "pwd; echo $FOO; echo [$MY_TOKEN]" });
+    expect(r.content).toContain("/sub");
+    expect(r.content).toContain("bar");
+    expect(r.content).toContain("[]");
+    expect(ctx.shell!.env.PWD).toBeUndefined();
+    await run("bash", { command: "unset FOO; cd /" });
+    expect(ctx.shell!.env.FOO).toBeUndefined();
+    expect(ctx.shell!.cwd).toBe(root); // / is outside root: reset
+  });
+
+  test("exit status kept and state saved on exit N", async () => {
+    const r = await run("bash", { command: "export Z=1; exit 4" });
+    expect(r.content).toContain("[exit 4]");
+    expect(ctx.shell!.env.Z).toBe("1");
+  });
+
+  test("timeout keeps partial output and hints", async () => {
+    const r = await run("bash", { command: "echo partial; sleep 5", timeout_ms: 1000 });
+    expect(r.content).toContain("partial");
+    expect(r.content).toContain("[timed out after 1s; long commands: background: true, then bash_output]");
+  });
+
+  test("background job: start, poll, kill", async () => {
+    const s = await run("bash", { command: "echo up; sleep 30", background: true });
+    expect(s.content).toContain("up");
+    expect(s.content).toContain("[running]");
+    const id = s.content.match(/job\d+/)![0];
+    expect((await run("bash_output", { id })).content).toContain("[running]");
+    expect((await run("bash_kill", { id })).content).toContain("killed");
+    expect((await run("bash_output", { id })).content).toContain("[exited");
+    expect((await run("bash_output", { id: "nope" })).isError).toBe(true);
+  });
+
+  test("container mode relaxes sudo/reset/halt but not rm -rf / or mkfs", () => {
+    const prev = process.env.AH_CONTAINER;
+    try {
+      process.env.AH_CONTAINER = "0";
+      expect(isDangerousCommand("sudo ls")).toBe(true);
+      expect(isDangerousCommand("git reset --hard")).toBe(true);
+      expect(isDangerousCommand("ls; reboot")).toBe(true);
+      expect(isDangerousCommand("grep halt file.c")).toBe(false);
+      process.env.AH_CONTAINER = "1";
+      expect(isDangerousCommand("sudo ls")).toBe(false);
+      expect(isDangerousCommand("git reset --hard")).toBe(false);
+      expect(isDangerousCommand("sudo shutdown now")).toBe(false);
+      expect(isDangerousCommand("rm -rf /")).toBe(true);
+      expect(isDangerousCommand("mkfs.ext4 /dev/sda")).toBe(true);
+      expect(isDangerousCommand("rm -rf .", root)).toBe(true);
+    } finally {
+      if (prev === undefined) delete process.env.AH_CONTAINER;
+      else process.env.AH_CONTAINER = prev;
+    }
+  });
+
+  test("--feature parsing", async () => {
+    const { parseFeatures } = await import("../src/cli/main.ts");
+    expect(parseFeatures(["memory=false", "dream=true"])).toEqual({ memory: false, dream: true });
+    expect(() => parseFeatures(["bogus=true"])).toThrow(/unknown key "bogus"; keys: contextSizing/);
+    expect(() => parseFeatures(["memory=1"])).toThrow(/true or false/);
+  });
+
+  test("ctx.testCommand overrides detection in run_tests", async () => {
+    ctx.testCommand = "echo custom-tests";
+    expect((await run("run_tests", {})).content).toContain("custom-tests");
+  });
+});
