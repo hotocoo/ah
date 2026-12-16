@@ -398,3 +398,9 @@ Two more robustness features came out of these runs: project facts in the system
 - **Chosen:** the ledger uses the goal judge's rule (D38, `checkCouldNotRun`): a check that exits 126/127, or whose interpreter cannot import the module the command names, is not a check result. It neither fails nor clears the changed files. Once per run, the tool result tells the model the runner is not installed, that it should not spend turns installing it unless asked, and that it should check the code another way and say the check could not run.
 - **Kept:** a missing module the command does not name (the code under test) is still a real failure.
 - **Wall clock:** `--wall-timeout` now ends a run as `timeout`, not `max_turns`. A time-capped run was reported as a turn-capped one, which misled the analysis of 45 inbench trials that hit 600 s.
+
+## D66. The wall clock cuts work in flight; compilers are checks; an echoed `$?` is the check's status
+- **Seen** (2026-12-16, inbench, Qwen4-35B-A3B, `code-easy-c-rle`, 570 s wall limit): the model ended its turn at 530 s; the goal judge was still running at 600 s and inbench's hard kill left no `run_end`, so a passing run was recorded as an error. The wall limit was only checked between turns.
+- **Chosen:** `--wall-timeout` is a deadline signal joined to the caller's: it aborts a model call, judge or tool in flight, and the run ends with outcome `timeout` and a normal `run_end`.
+- **Seen in the same run:** `clang ... -o t rle.c test_rle.c && ./t` was never counted as a check (no check word), so after a passing build the completion gate still asked for one; and the model wrote most checks as `...; echo "exit=$?"`, whose shell status is always 0, so three failing test runs counted as passes.
+- **Chosen:** compilers (`clang`, `gcc`, `cc`, `rustc`, `javac`, `swiftc`) and `unittest` are check words. When a check command prints `$?` itself, a printed non-zero `exit=`/`status=`/`rc=`/`code=` value fails the check.

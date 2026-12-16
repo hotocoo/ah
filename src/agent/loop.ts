@@ -274,6 +274,12 @@ export class Agent {
     let verified = 0;
     let turnNoted = false;
     let wallNoted = false;
+    // The wall-clock cap also cuts a model call, judge or tool in flight: checked only between turns, one long
+    // generation or goal judgement overran it and the caller's hard kill left no run_end (D66).
+    const callerSignal = this.o.signal;
+    const deadline = this.o.wallTimeoutMs !== undefined ? AbortSignal.timeout(Math.max(1, this.o.wallTimeoutMs)) : null;
+    if (deadline) this.setSignal(callerSignal ? AbortSignal.any([callerSignal, deadline]) : deadline);
+    const wallHit = () => Boolean(deadline?.aborted) && !callerSignal?.aborted;
 
     try {
       while (true) {
@@ -460,9 +466,16 @@ export class Agent {
       }
     } catch (err) {
       const msg = (err as Error).message ?? String(err);
-      outcome = this.o.signal?.aborted || msg === "aborted" ? "aborted" : "error";
-      error = msg;
-      this.emit({ type: "error", runId: this.runId, turn: this.turn, message: msg, t: Date.now() });
+      if (wallHit()) {
+        outcome = "timeout";
+        this.emit({ type: "notice", runId: this.runId, turn: this.turn, text: `wall-clock limit of ${Math.round(this.o.wallTimeoutMs! / 1000)}s reached mid-turn; run stopped`, t: Date.now() });
+      } else {
+        outcome = this.o.signal?.aborted || msg === "aborted" ? "aborted" : "error";
+        error = msg;
+        this.emit({ type: "error", runId: this.runId, turn: this.turn, message: msg, t: Date.now() });
+      }
+    } finally {
+      if (deadline) this.setSignal(callerSignal);
     }
 
     const verdict = this.ledger.verdict(outcome === "completed");

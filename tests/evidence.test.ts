@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentEvent } from "../src/agent/events.ts";
-import { EvidenceLedger, type Observation } from "../src/agent/evidence.ts";
+import { EvidenceLedger, maskedFailure, type Observation } from "../src/agent/evidence.ts";
 import { Agent } from "../src/agent/loop.ts";
 import { MemoryStore } from "../src/memory/store.ts";
 import { MockProvider, type MockTurn } from "../src/providers/mock.ts";
@@ -60,6 +60,21 @@ describe("evidence ledger", () => {
     expect(l.couldNotRun(realFail)).toBe(false); // the code under test is missing: a real failure
     l.observe(obs({ ...realFail, summary: "$ python3 -m pytest -q" }));
     expect(l.unverified()?.lastFailed).toBe(true);
+  });
+
+  test("compiler runs are checks; a failure hidden behind `; echo exit=$?` still fails", () => {
+    const l = new EvidenceLedger();
+    const cmd = 'cd /w && clang -Wall -o t rle.c test_rle.c && ./t .; echo "exit=$?"';
+    expect(l.isCheck({ name: "bash", input: { command: cmd } })).toBe(true);
+    expect(l.isCheck({ name: "bash", input: { command: "gcc -o x x.c" } })).toBe(true);
+    expect(l.isCheck({ name: "bash", input: { command: "python3 -m unittest discover -s tests" } })).toBe(true);
+    expect(l.isCheck({ name: "bash", input: { command: "cat succinct.txt" } })).toBe(false);
+    l.observe(obs({ name: "edit_file", changedFiles: ["rle.c"] }));
+    l.observe(obs({ input: { command: cmd }, summary: "$ clang", content: "FAIL test_rle.c:12: r == 4\nexit=1\n[exit 0]" }));
+    expect(l.unverified()?.lastFailed).toBe(true);
+    l.observe(obs({ input: { command: cmd }, summary: "$ clang", content: "all tests passed\nexit=0\n[exit 0]" }));
+    expect(l.unverified()).toBeNull();
+    expect(maskedFailure({ input: { command: "make test" }, content: "exit=1" })).toBe(false); // no $? in the command
   });
 
   test("immediate retries teach nothing; non-check shell commands are not evidence", () => {

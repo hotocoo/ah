@@ -105,3 +105,29 @@ test("wall-clock budget: note at the fraction, graceful stop at 100%", async () 
   expect(texts(a).some((t) => t.includes("seconds left"))).toBe(true);
   expect(events.some((e) => e.type === "notice" && e.text.includes("wall-clock"))).toBe(true);
 });
+
+test("wall-clock budget cuts a model call in flight and still ends with a run_end (timeout)", async () => {
+  const root = mkdtempSync(join(tmpdir(), "ah-guards-"));
+  roots.push(root);
+  const events: AgentEvent[] = [];
+  const a = new Agent({
+    provider: new MockProvider({ script: [{ text: "x".repeat(16 * 40) }], chunkDelayMs: 50 }), // ~2 s of streaming
+    model: "scripted",
+    system: "sys",
+    tools: new ToolRegistry(),
+    toolContext: { root, bashTimeoutMs: 10_000, todos: [], readFiles: new Set(), media: {} },
+    mode: "auto",
+    maxTurns: 10,
+    maxTokens: 1000,
+    evidenceGate: false,
+    wallTimeoutMs: 300,
+    onEvent: (e) => events.push(e),
+  });
+  const t0 = performance.now();
+  const r = await a.run("go");
+  expect(r.outcome).toBe("timeout");
+  expect(r.error).toBeUndefined();
+  expect(performance.now() - t0).toBeLessThan(1500);
+  expect(events.some((e) => e.type === "run_end")).toBe(true);
+  expect(events.some((e) => e.type === "error")).toBe(false);
+});

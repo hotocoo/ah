@@ -41,7 +41,8 @@ export interface Lesson {
 // Words that mark a shell command as a check (tests, builds, type checks, linters).
 // Generic toolchain vocabulary, not project data: the project's own detected test
 // command is added per session.
-const CHECK_WORDS = /\b(test|tests|spec|build|tsc|typecheck|type-check|lint|check|vet|clippy|pytest|mypy|ruff|eslint|jest|vitest|mocha|cargo|go\s+(test|build|vet)|make|mvn|gradle|gradlew|ctest|dotnet\s+(test|build))\b/i;
+// Compilers count: `clang -o t a.c test.c && ./t` is a project's whole test (a C task's check was never seen as one).
+const CHECK_WORDS = /\b(test|tests|unittest|spec|build|tsc|typecheck|type-check|lint|check|vet|clippy|pytest|mypy|ruff|eslint|jest|vitest|mocha|cargo|go\s+(test|build|vet)|make|mvn|gradle|gradlew|ctest|dotnet\s+(test|build)|clang|gcc|cc|rustc|javac|swiftc)(?![\w+-])/i;
 
 // Commands that only move text around: a check word in their arguments (a heredoc writing a
 // test file, `echo "run tests"`) does not make them a check.
@@ -101,7 +102,7 @@ export class EvidenceLedger {
   // A check that fails in a test the model itself just wrote: the test's expectation may be
   // the mistake. Said once per file, as a fact the harness observed.
   ownTestNote(o: Pick<Observation, "name" | "input" | "isError" | "content">): string {
-    if (!o.isError || !this.isCheck(o)) return "";
+    if ((!o.isError && !maskedFailure(o)) || !this.isCheck(o)) return "";
     const named = [...this.ownTests].filter((f) => !this.warnedTests.has(f) && o.content.includes(f.split("/").pop()!));
     if (!named.length) return "";
     named.forEach((f) => this.warnedTests.add(f));
@@ -140,10 +141,10 @@ export class EvidenceLedger {
       o.changedFiles.filter((f) => TEST_FILE.test(f)).forEach((f) => this.ownTests.add(f));
     }
     // A syntax warning after a write is a failed action even though the write succeeded.
-    const failed = o.isError || /WARNING: the file now has a syntax error/.test(o.content);
+    const failed = o.isError || /WARNING: the file now has a syntax error/.test(o.content) || (check && maskedFailure(o));
     if (check && !this.couldNotRun(o)) {
-      this.lastCheck = { passed: !o.isError, turn: o.turn, summary: o.summary, ...(o.isError ? { error: failureExcerpt(o.content) } : {}) };
-      if (o.isError) this.checksFailed++;
+      this.lastCheck = { passed: !failed, turn: o.turn, summary: o.summary, ...(failed ? { error: failureExcerpt(o.content) } : {}) };
+      if (failed) this.checksFailed++;
       else {
         this.checksPassed++;
         this.dirty.clear();
@@ -203,6 +204,13 @@ export class EvidenceLedger {
   lessons(verdict: Verdict, max = 3): Lesson[] {
     return verdict === "verified" ? this.resolved.slice(-max) : [];
   }
+}
+
+// `make test; echo "exit=$?"` exits 0 whatever the tests did: the shell status is echo's. When the command prints
+// `$?` itself, the printed status is the check's (Qwen4 wrote this form in most of its checks).
+export function maskedFailure(o: Pick<Observation, "input" | "content">): boolean {
+  if (!/\$\?/.test(String(o.input.command ?? ""))) return false;
+  return [...o.content.matchAll(/\b(?:exit|status|rc|code)\s*[=:]\s*(\d+)\b/gi)].some((m) => m[1] !== "0");
 }
 
 // The lines of a failing check that say what failed (error/fail/assert lines), else its tail.
