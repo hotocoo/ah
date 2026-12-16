@@ -46,6 +46,22 @@ describe("evidence ledger", () => {
     expect(l.ownTestNote({ ...fail, isError: false })).toBe("");
   });
 
+  test("a check whose runner is not installed decides nothing and is flagged once", () => {
+    const l = new EvidenceLedger("python3 -m pytest -q");
+    l.observe(obs({ name: "write_file", changedFiles: ["wrap.py"] }));
+    const missing = { name: "run_tests", input: {}, isError: true, content: "$ python3 -m pytest -q\n[stderr]\npython3.15: No module named pytest\n[exit 1]" };
+    l.observe(obs({ ...missing, summary: "run tests" }));
+    expect(l.unverified()).toEqual({ files: ["wrap.py"], lastFailed: false }); // not a failed check
+    expect(l.runnerNote(missing)).toContain("could not run");
+    expect(l.runnerNote(missing)).toBe("");
+    const notFound = { name: "bash", input: { command: "cd /w && cargo test" }, isError: true, content: "sh: cargo: command not found\n[exit 127]" };
+    expect(new EvidenceLedger().couldNotRun(notFound)).toBe(true);
+    const realFail = { name: "bash", input: { command: "python3 -m pytest -q" }, isError: true, content: "E   ModuleNotFoundError: No module named 'wrap'\n[exit 2]" };
+    expect(l.couldNotRun(realFail)).toBe(false); // the code under test is missing: a real failure
+    l.observe(obs({ ...realFail, summary: "$ python3 -m pytest -q" }));
+    expect(l.unverified()?.lastFailed).toBe(true);
+  });
+
   test("immediate retries teach nothing; non-check shell commands are not evidence", () => {
     const l = new EvidenceLedger();
     l.observe(obs({ name: "edit_file", isError: true, content: "old_string not found" }));

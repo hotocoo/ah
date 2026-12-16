@@ -282,12 +282,12 @@ export class Agent {
           outcome = "max_turns";
           break;
         }
-        // Wall-clock cap: no outcome of its own, so it ends as "max_turns" with a notice saying why.
+        // Wall-clock cap: its own outcome, so a time limit is never reported as a turn limit.
         const wall = this.o.wallTimeoutMs;
         const elapsed = performance.now() - start;
         if (wall !== undefined && elapsed >= wall) {
           this.emit({ type: "notice", runId: this.runId, turn: this.turn, text: `wall-clock limit of ${Math.round(wall / 1000)}s reached; run stopped`, t: Date.now() });
-          outcome = "max_turns";
+          outcome = "timeout";
           break;
         }
         // Wrap-up notes, once each, as the turn or time budget runs down (a recoveries feature).
@@ -648,7 +648,8 @@ export class Agent {
     if (out.isError) this.toolErrors++;
     out.changedFiles?.forEach((f) => this.changed.add(f));
     this.ledger.observe({ name: c.name, input: c.input, summary, isError: Boolean(out.isError), denied: Boolean(out.denied), content: out.content, changedFiles: out.changedFiles ?? [], turn: this.turn });
-    let note = this.ledger.ownTestNote({ name: c.name, input: c.input, isError: Boolean(out.isError), content: out.content });
+    const obs = { name: c.name, input: c.input, isError: Boolean(out.isError), content: out.content };
+    let note = this.ledger.ownTestNote(obs) + this.ledger.runnerNote(obs);
     const stuck = out.denied ? null : this.stuck?.record(c.name, c.input, out.content);
     if (stuck) {
       note += stuckNote(stuck);

@@ -61,7 +61,7 @@ export type AgentEvent =
   | { type: "evidence"; runId: string; verdict: Verdict; surprises: number; checksPassed: number; checksFailed: number; lessons: string[]; t: number }
   | { type: "run_end"; runId: string; result: RunSummary; t: number };
 
-export type RunOutcome = "completed" | "max_turns" | "max_tokens" | "refusal" | "budget" | "aborted" | "error";
+export type RunOutcome = "completed" | "max_turns" | "timeout" | "max_tokens" | "refusal" | "budget" | "aborted" | "error";
 
 export interface RunSummary {
   runId: string;

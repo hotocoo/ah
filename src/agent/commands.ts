@@ -81,6 +81,7 @@ export const COMMAND_HELP = COMMANDS.map(
 // account). Shown in `ah chat` and the web console only; `ah run` output stays unchanged.
 export function suggestNext(r: RunSummary, hasGoal = false): string | null {
   if (r.outcome === "aborted" || r.outcome === "error") return null;
+  if (r.outcome === "timeout") return "Stopped at the wall-clock limit (--wall-timeout).";
   if (r.outcome === "max_turns" || r.outcome === "max_tokens")
     return hasGoal ? null : "Stopped at the turn limit. /goal <what done looks like> keeps going until an independent check agrees.";
   if (r.verdict === "failed") return "A check still fails. /advisor <stronger model> lets the agent ask it for help.";

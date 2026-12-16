@@ -100,7 +100,7 @@ test("wall-clock budget: note at the fraction, graceful stop at 100%", async () 
   const slow = (command: string): MockTurn => bash(command);
   const { a, events } = agent([slow("sleep 0.5"), slow("sleep 0.5"), slow("sleep 0.5"), { text: "done" }], { wallTimeoutMs: 1000, budgetNoteAt: 0.4 });
   const r = await a.run("go");
-  expect(r.outcome).toBe("max_turns");
+  expect(r.outcome).toBe("timeout");
   expect(r.turns).toBeLessThan(4);
   expect(texts(a).some((t) => t.includes("seconds left"))).toBe(true);
   expect(events.some((e) => e.type === "notice" && e.text.includes("wall-clock"))).toBe(true);

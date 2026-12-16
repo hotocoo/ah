@@ -10,6 +10,8 @@
 // closes when the same kind of action later succeeds, and the actions in between are
 // the candidate explanation.
 
+import { checkCouldNotRun } from "./review.ts";
+
 export type Verdict = "verified" | "failed" | "unverified" | "none";
 
 export interface Observation {
@@ -106,6 +108,22 @@ export class EvidenceLedger {
     return `\n[ah] The failure is in ${named.join(", ")}, which you wrote or changed in this session. If a failing assertion expects behavior the task did not ask for, the test is wrong: fix the test. Change the code only where the task requires.`;
   }
 
+  // A check whose runner is not installed (`python3 -m pytest` without pytest, exit 127) did not fail: it never ran.
+  // Like the goal judge (D38), the ledger lets it decide nothing, and the model is told once not to chase the install
+  // (an ah agent spent 11 of 15 turns trying to install pytest outside its workspace).
+  couldNotRun(o: Pick<Observation, "name" | "input" | "isError" | "content">): boolean {
+    if (!o.isError || !this.isCheck(o)) return false;
+    const command = String(o.input.command ?? /^\$ (.+)$/m.exec(o.content)?.[1] ?? this.testCommand ?? "");
+    const code = Number([...o.content.matchAll(/\[exit (\d+)\]/g)].at(-1)?.[1] ?? 1);
+    return checkCouldNotRun(command, { code, stdout: o.content, stderr: "" });
+  }
+  private warnedRunner = false;
+  runnerNote(o: Pick<Observation, "name" | "input" | "isError" | "content">): string {
+    if (this.warnedRunner || !this.couldNotRun(o)) return "";
+    this.warnedRunner = true;
+    return "\n[ah] This check could not run: its test runner is not installed here, so it says nothing about your code. Do not spend turns installing it unless the task asks you to. Check the code another way (python3 -m unittest, a short script that imports and exercises it, the compiler), and say in your final reply that this check could not run.";
+  }
+
   isCheck(o: Pick<Observation, "name" | "input">): boolean {
     if (o.name === "run_tests") return true;
     if (o.name !== "bash") return false;
@@ -123,7 +141,7 @@ export class EvidenceLedger {
     }
     // A syntax warning after a write is a failed action even though the write succeeded.
     const failed = o.isError || /WARNING: the file now has a syntax error/.test(o.content);
-    if (check) {
+    if (check && !this.couldNotRun(o)) {
       this.lastCheck = { passed: !o.isError, turn: o.turn, summary: o.summary, ...(o.isError ? { error: failureExcerpt(o.content) } : {}) };
       if (o.isError) this.checksFailed++;
       else {
