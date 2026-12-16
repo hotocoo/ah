@@ -2,6 +2,17 @@
 
 **Short answer: `ah` has not been shown to be better than any other harness.** There is no head-to-head run of `ah` against Claude Code, Codex CLI, OpenCode, Aider, Pi or Qwen Code on the same tasks and model. The only comparison `ah` has measured is against itself with its local-model adaptations switched off (README, "Benchmark results"). This page collects what published, independent measurements say about harnesses, so `ah`'s design can be judged against the evidence, and states what a real comparison would need. Sources were gathered on 2026-09-24.
 
+## Refresh, 2026-12-16 (Claude Code, MiniMax Code, dsh)
+
+Gathered from the web on 2026-12-16; arXiv IDs marked (snippet) were seen in search results, not read in full.
+
+- **Controlled, same model:** *What Does a Harness Buy? Tokens, Mostly.* ([arXiv 2610.04433](https://arxiv.org/html/2610.04433v1)), SWE-bench Verified. Qwen3.6-35B-A3B: Claude Code 310/445, mini-SWE-agent 318/445, OpenCode 297/446. Qwen3.8-27B: 347 / 353 / 312. Claude Code and mini-SWE-agent are within 5 points; OpenCode trails by up to 9. On DeepSeek V4-Flash, dsh 21/45 = Claude Code 21/45 (mini 22, OpenCode 19). Per-call preamble: Claude Code 16.6k tokens, OpenCode 7.0k, mini 0.8k. Cost per task differs up to 3x. Swapping harness flips about 13% of tasks, the same as a rerun.
+- **MiniMax Code** (open source, MIT, [github.com/MiniMax-AI/minimax-code](https://github.com/MiniMax-AI/minimax-code); vendor paper [arXiv 2612.13801](https://arxiv.org/pdf/2612.13801) (snippet)): built on Pi's turn loop, adds BM25 tool search with deferred schemas, programmatic tool calling, a frozen prompt prefix and background compaction at 0.6x the window; about 6.8k-token system prompt. On 230 tasks with one M4 checkpoint the top six harnesses sat within 1.31 points (56.87-58.18%); MiniMax Code used 57% fewer tokens than Claude Code at -0.59 points. Vendor-reported.
+- **What moves a fixed model's score** (strongest evidence first): recovery from replies cut off at the output cap (OpenCode lost 33 Qwen3.8 trials to it, Claude Code 1); tool-output shortening under a small window (43 to 72 solved on Qwen3.6-35B-A3B at 20k, about 0 at 262k; [arXiv 2608.26218](https://arxiv.org/html/2608.26218v1)); a forced re-check after the model claims done; an edit format the model fits. Preamble size moves cost, not score.
+- **ah against that list:** cut-off recovery (D39), elision then compaction (D19, D30), the completion gate and judge (D25, D38), and a 1k-token tool profile are all in place. Not in place: line-range edits (ah edits by exact `old_string`).
+
+**What this means for ah:** published, controlled studies put mainstream harnesses within about 5 points of each other on a fixed model, with cost the larger difference. ah's edge has to come from cost and reliability on local models, and that is what its own head-to-heads measure. Beating Claude Code or MiniMax Code on score would need a same-model, same-task run, which neither source provides for ah.
+
 ## What published comparisons show
 
 **The harness moves scores as much as the model does, but no harness wins everywhere.**
