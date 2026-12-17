@@ -102,6 +102,10 @@ const wait = (ms: number, signal?: AbortSignal) =>
 
 const COMMAND_LINE = new RegExp(`^/(${COMMANDS.map((c) => c.name.slice(1)).join("|")})\\b\\s*([\\s\\S]*)$`);
 const NO_MEMORY_MAP = "memory links are off (features.memoryLinks, features.memory and recall.enabled turn them on)";
+// Self-paced /loop: how it says it stopped, and the nudge when a run made no edits (shell edits are not tracked, hence "if").
+const LOOP_BLOCKED = "loop stopped: blocked, needs you";
+const LOOP_EXHAUSTED = "loop stopped: exhausted, not met after";
+const LOOP_NO_EDITS = "\nah saw no file edits in the last run and the defect remains: if the last approach changed nothing, try a different one.";
 const NO_DREAM = "dream cannot run here: it needs memory (recall.enabled, features.memory), features.dream, a run since the last dream, and a mode other than read-only";
 
 // Returns false when the line is not a command (the caller runs it as a task).
@@ -174,17 +178,22 @@ async function loop(arg: string, h: CommandHost) {
   const task = words.join(" ").trim();
   if (!task) return h.print("usage: /loop [30s|5m|1h] [Nx] <task>");
   const max = times || (every ? Number.POSITIVE_INFINITY : 3);
+  let prompt = task;
   for (let i = 1; i <= max && !h.signal?.aborted; i++) {
     h.print(`loop ${i}${Number.isFinite(max) ? `/${max}` : ""}`);
-    const r = await h.run(task);
-    if (r.outcome === "aborted") break;
+    const r = await h.run(prompt);
+    if (r.outcome === "aborted") return;
     if (every) {
       await wait(every, h.signal);
       continue;
     }
-    // Self-paced: stop as soon as an independent check says the task is done.
+    // Self-paced: stop as soon as an independent check says the task is done, or that it needs the user.
     const j = await h.agent.verify(task);
-    h.print(`loop ${i}: ${j.met ? "MET" : "NOT MET"} ${j.reason}`.trim());
-    if (j.met) break;
+    h.print(`loop ${i}: ${j.met ? "MET" : j.blocked ? "BLOCKED" : "NOT MET"} ${j.reason}`.trim());
+    if (j.met) return;
+    if (j.blocked) return h.print(LOOP_BLOCKED);
+    // The next run gets the judge's defects, not the bare task again. No verdict is no defect list.
+    prompt = j.noVerdict ? task : `${task}\n\n[ah] Not done yet, per an independent check: ${j.reason}${r.changedFiles.length ? "" : LOOP_NO_EDITS}`;
   }
+  if (!every && Number.isFinite(max) && !h.signal?.aborted) h.print(`${LOOP_EXHAUSTED} ${max} runs`);
 }

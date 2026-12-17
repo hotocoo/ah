@@ -117,6 +117,33 @@ describe("session commands", () => {
     expect(s.printed.some((p) => p.startsWith("loop 2: MET"))).toBe(true);
   });
 
+  test("/loop hands the judge's defects to the next run, stops on BLOCKED, says when runs ran out", async () => {
+    const s = setup([{ text: "one" }, { text: "two" }, { text: "three" }], ["NOT MET\npaginate skips the last page", "BLOCKED\nneeds an API key"]);
+    await runCommand("/loop 5x fix paging", s.host);
+    expect(s.events.filter((e) => e.type === "run_end")).toHaveLength(2);
+    const second = JSON.stringify(s.agent.messages);
+    expect(second).toContain("paginate skips the last page");
+    expect(second).toContain("saw no file edits");
+    expect(s.printed).toContain("loop stopped: blocked, needs you");
+
+    const x = setup([{ text: "one" }, { text: "two" }], ["NOT MET\nno", "NOT MET\nstill no"]);
+    await runCommand("/loop 2x fix paging", x.host);
+    expect(x.printed.at(-1)).toBe("loop stopped: exhausted, not met after 2 runs");
+  });
+
+  test("/loop: a run that edited files is not told it changed nothing; no verdict reruns the bare task", async () => {
+    const s = setup([{ toolCalls: [{ name: "write_file", input: { path: "a.txt", content: "a" } }] }, { text: "wrote" }, { text: "again" }], ["NOT MET\nb.txt missing", "MET"]);
+    await runCommand("/loop 3x add files", s.host);
+    const text = JSON.stringify(s.agent.messages);
+    expect(text).toContain("b.txt missing");
+    expect(text).not.toContain("saw no file edits");
+
+    const n = setup([{ text: "one" }, { text: "two" }], ["", "", "MET"]); // empty, empty again on the re-ask: no verdict
+    await runCommand("/loop 2x tidy", n.host);
+    expect(n.events.filter((e) => e.type === "run_end")).toHaveLength(2);
+    expect(JSON.stringify(n.agent.messages)).not.toContain("Not done yet");
+  });
+
   test("/graph answers from the code graph; unknown lines are not commands", async () => {
     const s = setup([], []);
     await runCommand("/graph add", s.host);

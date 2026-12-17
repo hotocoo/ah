@@ -404,3 +404,10 @@ Two more robustness features came out of these runs: project facts in the system
 - **Chosen:** `--wall-timeout` is a deadline signal joined to the caller's: it aborts a model call, judge or tool in flight, and the run ends with outcome `timeout` and a normal `run_end`.
 - **Seen in the same run:** `clang ... -o t rle.c test_rle.c && ./t` was never counted as a check (no check word), so after a passing build the completion gate still asked for one; and the model wrote most checks as `...; echo "exit=$?"`, whose shell status is always 0, so three failing test runs counted as passes.
 - **Chosen:** compilers (`clang`, `gcc`, `cc`, `rustc`, `javac`, `swiftc`) and `unittest` are check words. When a check command prints `$?` itself, a printed non-zero `exit=`/`status=`/`rc=`/`code=` value fails the check.
+
+## D67. Self-paced `/loop` retries with the judge's defects and names its stop
+- **Compared with** "Harness, Loops and Graphs" (delost, 2026-12): a retry should carry the specific defects, the same defect without new evidence should change strategy, and a loop ends accepted, blocked or exhausted. ah's `/goal` gate already did the first (D38); self-paced `/loop` did none of it.
+- **Seen:** the loop printed the judge's reason and re-ran the bare task, so the next run never saw it; a BLOCKED verdict printed as NOT MET and ran again; running out of runs ended silently.
+- **Chosen:** the next run's prompt is the task plus the judge's reason; a judge that gave no verdict gives no reason, so the bare task runs again. A run with no file-tool edits is told that if its approach changed nothing, it should try a different one (worded as "if": shell edits are not tracked). BLOCKED stops the loop ("loop stopped: blocked, needs you"); spent runs print "loop stopped: exhausted, not met after N runs". Interval loops and `ah run` are unchanged.
+- **Checked** with the mock model and a queued judge only (`tests/commands.test.ts`), not on a live model.
+- **Not built:** the article's workflow graph (nodes with output contracts, invalidating only downstream work on failure, resumable run state). ah's `/graph` is a code outline, not that.
