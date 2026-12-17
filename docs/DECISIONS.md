@@ -410,4 +410,11 @@ Two more robustness features came out of these runs: project facts in the system
 - **Seen:** the loop printed the judge's reason and re-ran the bare task, so the next run never saw it; a BLOCKED verdict printed as NOT MET and ran again; running out of runs ended silently.
 - **Chosen:** the next run's prompt is the task plus the judge's reason; a judge that gave no verdict gives no reason, so the bare task runs again. A run with no file-tool edits is told that if its approach changed nothing, it should try a different one (worded as "if": shell edits are not tracked). BLOCKED stops the loop ("loop stopped: blocked, needs you"); spent runs print "loop stopped: exhausted, not met after N runs". Interval loops and `ah run` are unchanged.
 - **Checked** with the mock model and a queued judge only (`tests/commands.test.ts`), not on a live model.
-- **Not built:** the article's workflow graph (nodes with output contracts, invalidating only downstream work on failure, resumable run state). ah's `/graph` is a code outline, not that.
+- **Graph layer:** built next as `/flow` (D68). ah's `/graph` is a code outline, not a workflow graph.
+
+## D68. `/flow`: a graph of checked steps
+- **Compared with** the same article's graph layer: steps are bounded operations, edges say what each produces, a failure invalidates only the affected branch, and state lives outside the transcript so work resumes.
+- **Chosen:** `/flow <steps.json>` reads `{"steps": [{"id", "task", "done", "needs"}]}`. The file is checked first (unique ids, known needs, no cycle, non-empty task and `done`). Steps run in dependency order, each through the self-paced `/loop` path (D67): back to back until the judge says `done` holds, BLOCKED, or 3 runs spent. A step's prompt names what its needs already delivered (their `done` contracts), so it builds on them instead of redoing them. A step whose needs are not all accepted waits; independent steps still run.
+- **State:** `.ah/flow-state/<file>.json` keeps each step's status and a hash of its definition. A rerun skips accepted steps. A changed step, a new one, or the one `redo <step>` names goes back to pending with everything downstream of it; accepted steps elsewhere stay accepted. Blocked or exhausted steps are tried again.
+- **Not built:** parallel steps (one agent session runs them in turn); a model that writes the steps file for you (the agent can write it like any file); approval gates and scheduling.
+- **Checked** with the mock model and a queued judge only (`tests/commands.test.ts`), not on a live model.

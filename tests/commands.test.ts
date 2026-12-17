@@ -1,10 +1,11 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { COMMAND_HELP, COMMANDS, runCommand, suggestNext } from "../src/agent/commands.ts";
 import type { RunSummary } from "../src/agent/events.ts";
 import type { AgentEvent } from "../src/agent/events.ts";
+import { parseFlow, reconcile } from "../src/agent/flow.ts";
 import { Agent } from "../src/agent/loop.ts";
 import { emptyUsage, textOf, type StreamEvent } from "../src/core/types.ts";
 import { MockProvider, type MockTurn } from "../src/providers/mock.ts";
@@ -142,6 +143,40 @@ describe("session commands", () => {
     await runCommand("/loop 2x tidy", n.host);
     expect(n.events.filter((e) => e.type === "run_end")).toHaveLength(2);
     expect(JSON.stringify(n.agent.messages)).not.toContain("Not done yet");
+  });
+
+  test("/flow rejects malformed graphs: cycle, unknown need, duplicate id, missing contract", () => {
+    const f = (steps: unknown) => () => parseFlow(JSON.stringify({ steps }));
+    expect(f([{ id: "a", task: "t", done: "d", needs: ["b"] }, { id: "b", task: "t", done: "d", needs: ["a"] }])).toThrow("cycle");
+    expect(f([{ id: "a", task: "t", done: "d", needs: ["x"] }])).toThrow("not a step");
+    expect(f([{ id: "a", task: "t", done: "d" }, { id: "a", task: "t", done: "d" }])).toThrow("twice");
+    expect(f([{ id: "a", task: "t" }])).toThrow('"done"');
+    expect(parseFlow(JSON.stringify({ steps: [{ id: "b", task: "t", done: "d", needs: ["a"] }, { id: "a", task: "t", done: "d" }] })).map((s) => s.id)).toEqual(["a", "b"]);
+  });
+
+  test("/flow invalidates only a changed or redone step and what depends on it", () => {
+    const steps = parseFlow(JSON.stringify({ steps: [{ id: "a", task: "t", done: "d" }, { id: "b", task: "t", done: "d", needs: ["a"] }, { id: "c", task: "t", done: "d" }] }));
+    const all = Object.fromEntries(Object.entries(reconcile(steps, {})).map(([k, v]) => [k, { ...v, status: "accepted" as const }]));
+    expect(Object.values(reconcile(steps, all)).map((v) => v.status)).toEqual(["accepted", "accepted", "accepted"]);
+    const changed = steps.map((s) => (s.id === "a" ? { ...s, task: "new" } : s));
+    expect(reconcile(changed, all)).toMatchObject({ a: { status: "pending" }, b: { status: "pending" }, c: { status: "accepted" } });
+    expect(reconcile(steps, all, "b")).toMatchObject({ a: { status: "accepted" }, b: { status: "pending" }, c: { status: "accepted" } });
+  });
+
+  test("/flow runs steps in order with upstream contracts, waits on a blocked step, resumes from saved state", async () => {
+    const s = setup([{ text: "a" }, { text: "b" }, { text: "c" }, { text: "b again" }], ["MET", "BLOCKED\nneeds a key", "MET", "MET"]);
+    writeFileSync(join(s.root, "steps.json"), JSON.stringify({ steps: [{ id: "c", task: "write docs", done: "docs exist", needs: ["b"] }, { id: "a", task: "add schema", done: "schema.sql exists" }, { id: "b", task: "add api", done: "api works", needs: ["a"] }, { id: "d", task: "add ci", done: "ci exists" }] }));
+    await runCommand("/flow steps.json", s.host);
+    expect(s.printed).toContain("step c: waits on b");
+    expect(s.printed.at(-1)).toBe("flow steps.json:\n  a: accepted\n  b: blocked\n  c: pending\n  d: accepted");
+    expect(JSON.stringify(s.agent.messages)).toContain("a: schema.sql exists");
+    expect(JSON.parse(readFileSync(join(s.root, ".ah/flow-state/steps.json.json"), "utf8")).b.status).toBe("blocked");
+    s.printed.length = 0;
+    await runCommand("/flow steps.json", s.host); // a and d are kept; b runs again, then c
+    expect(s.events.filter((e) => e.type === "run_end")).toHaveLength(5);
+    expect(s.printed.at(-1)).toBe("flow steps.json:\n  a: accepted\n  b: accepted\n  c: accepted\n  d: accepted");
+    await runCommand("/flow ../x.json", s.host);
+    expect(s.printed.at(-1)).toContain("flow ../x.json:");
   });
 
   test("/graph answers from the code graph; unknown lines are not commands", async () => {

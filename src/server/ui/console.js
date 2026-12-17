@@ -728,7 +728,7 @@ async function commandArgs(cmd, q) {
       { name: "1h", hint: "repeat every hour" },
       { name: "3x", hint: "run 3 times back to back" },
     ];
-  if (cmd === "/graph") return (await api(`/api/files?q=${encodeURIComponent(q)}`, undefined, true).catch(() => [])).map((p) => ({ name: p, hint: "outline this file" }));
+  if (cmd === "/graph" || cmd === "/flow") return (await api(`/api/files?q=${encodeURIComponent(q)}`, undefined, true).catch(() => [])).map((p) => ({ name: p, hint: cmd === "/flow" ? "run this flow" : "outline this file" }));
   return [];
 }
 

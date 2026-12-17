@@ -208,7 +208,7 @@ export function complete(line: string, env: Pick<Environment, "registry">, root:
   if (!arg) return [[], line];
   const [, cmd, q] = arg as unknown as [string, string, string];
   const models = () => [...env.registry.runtimes].flatMap(([key, r]) => r.models.map((m) => `${key}/${m}`));
-  const options = cmd === "/advisor" ? ["off", ...models()] : cmd === "/loop" ? ["30s", "5m", "1h", "3x"] : cmd === "/graph" ? findFiles(root, q) : [];
+  const options = cmd === "/advisor" ? ["off", ...models()] : cmd === "/loop" ? ["30s", "5m", "1h", "3x"] : cmd === "/graph" || cmd === "/flow" ? findFiles(root, q) : [];
   return [options.filter((o) => o.startsWith(q)), q]; // readline inserts hit.slice(q.length)
 }
 

@@ -3,13 +3,15 @@ import { join } from "node:path";
 import { buildGraph, outline, symbolReport } from "../tools/graph.ts";
 import { confine } from "../tools/types.ts";
 import { renderDream } from "./dream.ts";
+import { runFlow } from "./flow.ts";
 import type { RunSummary } from "./events.ts";
 import type { Agent } from "./loop.ts";
 import type { Reviewer } from "./review.ts";
 
 // Built-in session commands, shared by the CLI chat and the web console. Each one is a thin
 // layer over the agent: /goal and /verify use the independent judge, /advisor sets the
-// advisor model the agent consults, /loop repeats runs, /graph queries the code graph without a model call.
+// advisor model the agent consults, /loop repeats runs, /flow runs a graph of checked steps,
+// /graph queries the code graph without a model call.
 export interface CommandHost {
   agent: Agent;
   root: string;
@@ -50,6 +52,12 @@ export const COMMANDS: CommandInfo[] = [
     usage: "/loop [every] [Nx] <task>",
     what: "repeat a task on an interval (30s, 5m, 1h) until stopped or N runs, or back to back until an independent check passes (default 3 runs)",
     when: "polling something, or retrying a task until it passes",
+  },
+  {
+    name: "/flow",
+    usage: "/flow <steps.json> [redo <step>]",
+    what: "run a graph of steps in dependency order, each until an independent check passes its `done`; resumes, and redoes only a changed step and what depends on it",
+    when: "a job has several parts that build on each other and each can be checked",
   },
   {
     name: "/graph",
@@ -105,6 +113,8 @@ const NO_MEMORY_MAP = "memory links are off (features.memoryLinks, features.memo
 // Self-paced /loop: how it says it stopped, and the nudge when a run made no edits (shell edits are not tracked, hence "if").
 const LOOP_BLOCKED = "loop stopped: blocked, needs you";
 const LOOP_EXHAUSTED = "loop stopped: exhausted, not met after";
+// Runs a self-paced /loop (no Nx given) and each /flow step gets before it counts as exhausted.
+export const SELF_PACED_RUNS = 3;
 const LOOP_NO_EDITS = "\nah saw no file edits in the last run and the defect remains: if the last approach changed nothing, try a different one.";
 const NO_DREAM = "dream cannot run here: it needs memory (recall.enabled, features.memory), features.dream, a run since the last dream, and a mode other than read-only";
 
@@ -144,6 +154,9 @@ export async function runCommand(line: string, h: CommandHost): Promise<boolean>
     case "loop":
       await loop(arg, h);
       break;
+    case "flow":
+      await runFlow(arg, h);
+      break;
     case "memory":
       h.print(h.agent.memoryMap() ?? NO_MEMORY_MAP);
       break;
@@ -177,23 +190,39 @@ async function loop(arg: string, h: CommandHost) {
   }
   const task = words.join(" ").trim();
   if (!task) return h.print("usage: /loop [30s|5m|1h] [Nx] <task>");
-  const max = times || (every ? Number.POSITIVE_INFINITY : 3);
-  let prompt = task;
+  if (!every) {
+    const max = times || SELF_PACED_RUNS;
+    const stop = await untilMet(h, task, task, max);
+    if (stop === "blocked") h.print(LOOP_BLOCKED);
+    if (stop === "exhausted") h.print(`${LOOP_EXHAUSTED} ${max} runs`);
+    return;
+  }
+  const max = times || Number.POSITIVE_INFINITY;
   for (let i = 1; i <= max && !h.signal?.aborted; i++) {
     h.print(`loop ${i}${Number.isFinite(max) ? `/${max}` : ""}`);
+    if ((await h.run(task)).outcome === "aborted") return;
+    await wait(every, h.signal);
+  }
+}
+
+// How a self-paced run of a task ended: the article's accepted / blocked / exhausted, plus a user abort.
+export type Stop = "accepted" | "blocked" | "exhausted" | "aborted";
+
+// Runs a task back to back, at most `max` times, until an independent check says `criterion` holds
+// or that it needs the user. Shared by self-paced /loop and each /flow step.
+export async function untilMet(h: CommandHost, task: string, criterion: string, max: number, label = "loop"): Promise<Stop> {
+  let prompt = task;
+  for (let i = 1; i <= max; i++) {
+    if (h.signal?.aborted) return "aborted";
+    h.print(`${label} ${i}/${max}`);
     const r = await h.run(prompt);
-    if (r.outcome === "aborted") return;
-    if (every) {
-      await wait(every, h.signal);
-      continue;
-    }
-    // Self-paced: stop as soon as an independent check says the task is done, or that it needs the user.
-    const j = await h.agent.verify(task);
-    h.print(`loop ${i}: ${j.met ? "MET" : j.blocked ? "BLOCKED" : "NOT MET"} ${j.reason}`.trim());
-    if (j.met) return;
-    if (j.blocked) return h.print(LOOP_BLOCKED);
+    if (r.outcome === "aborted") return "aborted";
+    const j = await h.agent.verify(criterion);
+    h.print(`${label} ${i}: ${j.met ? "MET" : j.blocked ? "BLOCKED" : "NOT MET"} ${j.reason}`.trim());
+    if (j.met) return "accepted";
+    if (j.blocked) return "blocked";
     // The next run gets the judge's defects, not the bare task again. No verdict is no defect list.
     prompt = j.noVerdict ? task : `${task}\n\n[ah] Not done yet, per an independent check: ${j.reason}${r.changedFiles.length ? "" : LOOP_NO_EDITS}`;
   }
-  if (!every && Number.isFinite(max) && !h.signal?.aborted) h.print(`${LOOP_EXHAUSTED} ${max} runs`);
+  return h.signal?.aborted ? "aborted" : "exhausted";
 }
