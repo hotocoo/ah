@@ -143,6 +143,13 @@ describe("evidence gate and memory", () => {
     expect(events.filter((e) => e.type === "evidence_gate")).toHaveLength(1);
   });
 
+  test("a run with checks off (a /flow plan) is not gated on the project's check", async () => {
+    const { agent, events } = setup([{ toolCalls: [{ name: "write_file", input: { path: "plan.json", content: "{}" } }] }, { text: "Wrote the plan." }]);
+    const r = await agent.run("write a plan", { checks: false });
+    expect(r.outcome).toBe("completed");
+    expect(events.filter((e) => e.type === "evidence_gate")).toHaveLength(0);
+  });
+
   test("a failing check sends the model back, with the failure, up to gateRetries more times", async () => {
     const failing = { toolCalls: [{ name: "bash", input: { command: "bun build nope.ts --outdir out" } }] };
     const { agent, events } = setup(

@@ -133,9 +133,9 @@ export async function runFlow(arg: string, h: CommandHost) {
 // The agent writes the steps file for a goal; the harness checks it and shows it. Nothing runs
 // until the user starts it with /flow <file>, so the plan itself is reviewed first.
 async function plan(file: string, path: string, goal: string, h: CommandHost) {
-  let prompt = `Do not do the work yet. Break this goal into a flow of steps and write it to ${file} as ${FORMAT}.\n\nGoal: ${goal}`;
+  let prompt = `Do not do the work yet. Break this goal into a flow of steps and write it to ${file} as ${FORMAT}. Read what you need to plan well, but write only ${file} and do not run the project's tests: an independent check runs each step later.\n\nGoal: ${goal}`;
   for (let i = 0; i <= PLAN_REPAIRS; i++) {
-    if ((await h.run(prompt)).outcome === "aborted") return;
+    if ((await h.run(prompt, { checks: false })).outcome === "aborted") return;
     try {
       if (!existsSync(path)) throw new Error(`${file} was not written`);
       const steps = parseFlow(readFileSync(path, "utf8"));

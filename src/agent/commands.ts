@@ -15,7 +15,7 @@ import type { Reviewer } from "./review.ts";
 export interface CommandHost {
   agent: Agent;
   root: string;
-  run(prompt: string): Promise<RunSummary>;
+  run(prompt: string, opts?: { checks?: boolean }): Promise<RunSummary>;
   print(text: string): void;
   signal?: AbortSignal;
   resolveModel?(ref: string): Promise<Reviewer | undefined>; // model ref to a callable reviewer, for /advisor

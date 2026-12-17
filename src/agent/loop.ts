@@ -104,6 +104,7 @@ export class Agent {
   private toolErrors = 0;
   private firstTtft: number | null = null;
   private changed = new Set<string>();
+  private checks = true; // this run is held to the project's check (see run)
 
   constructor(private o: AgentOptions) {
     this.runId = o.runId ?? newRunId();
@@ -231,8 +232,11 @@ export class Agent {
   }
 
   // Runs one user request to completion. Can be called repeatedly for multi-turn chat.
-  async run(prompt: string | ContentBlock[]): Promise<RunSummary> {
+  // checks false: a run that only writes something to review (a /flow plan) is not held to the
+  // project's check by the evidence gate or self-verify; the project's tests say nothing about it.
+  async run(prompt: string | ContentBlock[], opts: { checks?: boolean } = {}): Promise<RunSummary> {
     const start = performance.now();
+    this.checks = opts.checks !== false;
     // Each call is its own run (own id and counters); the session keeps the history.
     if (this.runCount++ > 0) this.runId = newRunId();
     this.usage = emptyUsage();
@@ -404,7 +408,7 @@ export class Agent {
         // passed since. Ask once; the verdict records what happened either way.
         // A failing check is re-asked up to gateRetries times (the model has usually stopped on a
         // wrong belief that it is done); "no check has run" is asked once, since "none applies" is legitimate.
-        const owed = !calls.length && res.stopReason !== "max_tokens" && this.o.evidenceGate !== false ? this.ledger.unverified() : null;
+        const owed = !calls.length && res.stopReason !== "max_tokens" && this.o.evidenceGate !== false && this.checks ? this.ledger.unverified() : null;
         const debt = owed && (owed.lastFailed ? gated < 1 + (this.o.gateRetries ?? 0) : gated < 1) ? owed : null;
         if (debt) {
           gated++;
@@ -429,7 +433,7 @@ export class Agent {
         // selfVerifyRounds times. After the last one the model gets the reasons once more and
         // the run ends at its next stop. A session goal has its own gate, below.
         const rounds = this.o.selfVerifyRounds ?? 0;
-        if (!calls.length && !this.goal && res.stopReason !== "max_tokens" && this.changed.size && verified < rounds) {
+        if (!calls.length && !this.goal && res.stopReason !== "max_tokens" && this.changed.size && verified < rounds && this.checks) {
           verified++;
           // A reviewer that fails or gives no verdict is no judgement: the run ends as it would have without the check.
           const j = await this.verify(this.task, this.o.mode === "auto").catch((err: Error): Judgement => {

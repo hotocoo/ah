@@ -62,7 +62,7 @@ function setup(script: MockTurn[], extra: Partial<AgentOptions> = {}, replies: s
     memory: extra.memory ? { ...extra.memory, scopes: [root, "global"] } : undefined,
   });
   const printed: string[] = [];
-  return { root, agent, events, prompts: r.prompts, printed, host: { agent, root, run: (p: string) => agent.run(p), print: (t: string) => void printed.push(t) } };
+  return { root, agent, events, prompts: r.prompts, printed, host: { agent, root, run: (p: string, o?: { checks?: boolean }) => agent.run(p, o), print: (t: string) => void printed.push(t) } };
 }
 
 const write = (path: string): MockTurn => ({ toolCalls: [{ name: "write_file", input: { path, content: path } }] });

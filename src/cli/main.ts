@@ -182,7 +182,7 @@ async function cmdRun(argv: string[], interactive: boolean): Promise<number> {
       const line = asked.trim();
       if (!line) continue;
       if (line === "/exit" || line === "/quit") break;
-      const host = { agent: s.agent, root, run: (p: string) => s.agent.run(p), print: (t: string) => process.stdout.write(`${t}\n`), signal: ac.signal, resolveModel: (ref: string) => resolveReviewer(env, s.modelRef, ref) };
+      const host = { agent: s.agent, root, run: (p: string, o?: { checks?: boolean }) => s.agent.run(p, o), print: (t: string) => process.stdout.write(`${t}\n`), signal: ac.signal, resolveModel: (ref: string) => resolveReviewer(env, s.modelRef, ref) };
       if (!(await runCommand(line, host).catch((err) => (process.stderr.write(red(`  ${(err as Error).message}\n`)), true)))) {
         const hint = suggestNext(await s.agent.run(line), !!s.agent.goal);
         if (hint) process.stdout.write(dim(`  ${hint}\n`));

@@ -53,7 +53,7 @@ function setup(script: MockTurn[], replies: string[], testCommand: string | null
     reviewer: r.reviewer,
   });
   const printed: string[] = [];
-  const host = { agent, root, run: (p: string) => agent.run(p), print: (t: string) => void printed.push(t) };
+  const host = { agent, root, run: (p: string, o?: { checks?: boolean }) => agent.run(p, o), print: (t: string) => void printed.push(t) };
   return { root, agent, events, printed, host, prompts: r.prompts };
 }
 

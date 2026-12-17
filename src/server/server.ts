@@ -403,7 +403,7 @@ export async function startServer(opts: { port: number; root: string; env?: Envi
     // Built-in commands (/goal, /verify, /advisor, /loop, /graph) run inside the same busy
     // window, so stop and steer work on them too.
     const print = (text: string) => publish(cs, { type: "notice", runId: "", turn: 0, text, t: Date.now() });
-    const run = (p: string) => agent.run(p).then((r) => ((cs.lastOutcome = r.outcome), r));
+    const run = (p: string, o?: { checks?: boolean }) => agent.run(p, o).then((r) => ((cs.lastOutcome = r.outcome), r));
     void runCommand(prompt, { agent, root: opts.root, run, print, signal: ac.signal, resolveModel: (ref) => resolveReviewer(env, cs.session.modelRef, ref) })
       .then(async (handled) => {
         if (handled) return;
