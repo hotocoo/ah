@@ -106,6 +106,8 @@ export type FeatureFlags = Record<FeatureKey, boolean>;
 export const featureFlags = (on?: boolean): FeatureFlags => Object.fromEntries(FEATURES.map((f) => [f.key, on ?? f.default])) as FeatureFlags;
 // "Verify itself at most 3 times": the setting can lower the cap, never raise it.
 export const MAX_SELF_VERIFY_ROUNDS = 3;
+// On exit, how long stdout may take to drain into a pipe before ah exits anyway (a stray handle can keep the loop alive).
+export const EXIT_DRAIN_MS = 5000;
 
 export interface Preset {
   description?: string;

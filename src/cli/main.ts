@@ -2,7 +2,7 @@
 import { sandboxKind } from "../tools/sandbox.ts";
 import { parseArgs } from "node:util";
 import { createInterface } from "node:readline/promises";
-import { FEATURES, type FeatureFlags } from "../config.ts";
+import { EXIT_DRAIN_MS, FEATURES, type FeatureFlags } from "../config.ts";
 import { killAllJobs } from "../tools/shell.ts";
 import { buildEnvironment, createSession, autoSelectModel, resolveReviewer, type Environment } from "../app/session.ts";
 import { runtimeBinaries } from "../runtimes/discover.ts";
@@ -333,9 +333,16 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
 
 export type { Environment };
 
+/** process.exit() drops stdout still queued for a pipe (bun cuts it at 128 KiB, losing --json's run_end): let the
+ *  event loop drain it, and exit anyway after EXIT_DRAIN_MS if some handle keeps the loop alive. */
+export function exitAfterDrain(code: number): void {
+  process.exitCode = code;
+  setTimeout(() => process.exit(code), EXIT_DRAIN_MS).unref();
+}
+
 if (import.meta.main) {
   main().then(
-    (code) => process.exit(code),
+    exitAfterDrain,
     (err) => {
       process.stderr.write(red(`ah: ${(err as Error).message}\n`));
       process.exit(1);
