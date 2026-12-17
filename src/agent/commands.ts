@@ -49,14 +49,14 @@ export const COMMANDS: CommandInfo[] = [
   },
   {
     name: "/loop",
-    usage: "/loop [every] [Nx] <task>",
-    what: "repeat a task on an interval (30s, 5m, 1h) until stopped or N runs, or back to back until an independent check passes (default 3 runs)",
+    usage: "/loop [every] [Nx] <task|command>",
+    what: "repeat a task, or a command such as /flow, on an interval (30s, 5m, 1h) until stopped or N runs, or back to back until an independent check passes (default 3 runs)",
     when: "polling something, or retrying a task until it passes",
   },
   {
     name: "/flow",
-    usage: "/flow <steps.json> [redo <step>]",
-    what: "run a graph of steps in dependency order, each until an independent check passes its `done`; resumes, and redoes only a changed step and what depends on it",
+    usage: "/flow <steps.json> [redo|approve <step> | plan <goal>]",
+    what: "run a graph of steps in dependency order, each until an independent check passes its `done`; resumes, redoes only a changed step and what depends on it; `plan` has the agent write the steps, `approve` lets a gated step run",
     when: "a job has several parts that build on each other and each can be checked",
   },
   {
@@ -190,6 +190,9 @@ async function loop(arg: string, h: CommandHost) {
   }
   const task = words.join(" ").trim();
   if (!task) return h.print("usage: /loop [30s|5m|1h] [Nx] <task>");
+  // A command on an interval is scheduling (`/loop 1h /flow steps.json`); self-paced needs a task to judge.
+  const isCommand = COMMAND_LINE.test(task);
+  if (isCommand && (!every || /^\/loop\b/.test(task))) return h.print("/loop runs a command only on an interval, and not /loop itself: /loop 1h /flow steps.json");
   if (!every) {
     const max = times || SELF_PACED_RUNS;
     const stop = await untilMet(h, task, task, max);
@@ -200,7 +203,8 @@ async function loop(arg: string, h: CommandHost) {
   const max = times || Number.POSITIVE_INFINITY;
   for (let i = 1; i <= max && !h.signal?.aborted; i++) {
     h.print(`loop ${i}${Number.isFinite(max) ? `/${max}` : ""}`);
-    if ((await h.run(task)).outcome === "aborted") return;
+    if (isCommand) await runCommand(task, h);
+    else if ((await h.run(task)).outcome === "aborted") return;
     await wait(every, h.signal);
   }
 }

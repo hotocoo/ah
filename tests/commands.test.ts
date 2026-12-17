@@ -179,6 +179,41 @@ describe("session commands", () => {
     expect(s.printed.at(-1)).toContain("flow ../x.json:");
   });
 
+  test("/flow: a gated step waits for /flow ... approve; a changed step must be approved again", async () => {
+    const s = setup([{ text: "migrated" }], ["MET"]);
+    writeFileSync(join(s.root, "f.json"), JSON.stringify({ steps: [{ id: "drop", task: "drop the old table", done: "old table gone", approve: true }] }));
+    await runCommand("/flow f.json", s.host);
+    expect(s.printed).toContain("step drop: needs your approval first. Read it in f.json, then /flow f.json approve drop");
+    expect(s.events.filter((e) => e.type === "run_end")).toHaveLength(0);
+    await runCommand("/flow f.json approve drop", s.host);
+    expect(s.printed.at(-1)).toBe("flow f.json:\n  drop: accepted");
+    const saved = JSON.parse(readFileSync(join(s.root, ".ah/flow-state/f.json.json"), "utf8"));
+    const steps = parseFlow(JSON.stringify({ steps: [{ id: "drop", task: "drop both tables", done: "old table gone", approve: true }] }));
+    expect(reconcile(steps, saved).drop).toEqual({ spec: expect.any(String), status: "pending" });
+  });
+
+  test("/flow plan: the agent writes the steps file, a malformed one gets one repair, nothing runs", async () => {
+    const bad = JSON.stringify({ steps: [{ id: "a", task: "t", done: "d", needs: ["zz"] }] });
+    const good = JSON.stringify({ steps: [{ id: "a", task: "add schema", done: "schema exists" }, { id: "b", task: "add api", done: "api works", needs: ["a"] }] });
+    const s = setup([{ toolCalls: [{ name: "write_file", input: { path: "plan.json", content: bad } }] }, { text: "written" }, { toolCalls: [{ name: "write_file", input: { path: "plan.json", content: good } }] }, { text: "fixed" }], []);
+    await runCommand("/flow plan.json plan build a todo api", s.host);
+    expect(JSON.stringify(s.agent.messages)).toContain('needs \\"zz\\", which is not a step');
+    expect(s.printed.at(-1)).toContain("flow plan.json: 2 steps");
+    expect(s.printed.at(-1)).toContain("b (after a): add api");
+    expect(existsSync(join(s.root, ".ah/flow-state/plan.json.json"))).toBe(false);
+  });
+
+  test("/loop schedules a command on an interval, refuses one self-paced or nested", async () => {
+    const s = setup([], []);
+    await runCommand("/loop 1s 2x /help", s.host);
+    expect(s.printed.filter((p) => p === COMMAND_HELP)).toHaveLength(2);
+    expect(s.events.filter((e) => e.type === "run_end")).toHaveLength(0);
+    await runCommand("/loop /help", s.host);
+    expect(s.printed.at(-1)).toContain("only on an interval");
+    await runCommand("/loop 1s /loop 1s x", s.host);
+    expect(s.printed.at(-1)).toContain("not /loop itself");
+  });
+
   test("/graph answers from the code graph; unknown lines are not commands", async () => {
     const s = setup([], []);
     await runCommand("/graph add", s.host);
